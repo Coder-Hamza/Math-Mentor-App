@@ -11,8 +11,12 @@ MAX_QUESTION_LENGTH = 500
 
 
 class Language(StrEnum):
+    """The app's three languages. ``urdu_english`` is Roman Urdu (Latin script) mixed with
+    English, the original default; ``urdu`` is Urdu script."""
+
     URDU_ENGLISH = "urdu_english"
     ENGLISH = "english"
+    URDU = "urdu"
 
 
 class VerificationStatus(StrEnum):

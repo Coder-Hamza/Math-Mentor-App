@@ -4,12 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_language.dart';
+import '../l10n/app_text.dart';
+import '../providers/language_provider.dart';
 import '../providers/theme_provider.dart';
 import 'glass_card.dart';
 import 'gradient_background.dart';
 
 /// Every screen's frame: [GradientBackground] behind a transparent [Scaffold] with
-/// a transparent app bar that always ends with the dark/light [ThemeToggleButton].
+/// a transparent app bar.
+///
+/// Theme and language live in the Settings tab. Screens reached before login (where
+/// Settings can't be opened) pass `showPreferenceButtons: true` to get the
+/// [LanguageMenuButton] and the dark/light [ThemeToggleButton] in the app bar.
 ///
 /// Screens shown inside the Home tabs pass `background: false` — the Home screen
 /// already paints one background behind all of its tabs.
@@ -23,6 +30,7 @@ class GlassScaffold extends StatelessWidget {
     this.showAppBar = true,
     this.background = true,
     this.bottomNavigationBar,
+    this.showPreferenceButtons = false,
   });
 
   final Widget body;
@@ -34,6 +42,7 @@ class GlassScaffold extends StatelessWidget {
   final bool showAppBar;
   final bool background;
   final Widget? bottomNavigationBar;
+  final bool showPreferenceButtons;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +55,13 @@ class GlassScaffold extends StatelessWidget {
                   (title == null
                       ? null
                       : Text(title!, overflow: TextOverflow.ellipsis)),
-              actions: <Widget>[...actions, const ThemeToggleButton()],
+              actions: <Widget>[
+                ...actions,
+                if (showPreferenceButtons) ...const <Widget>[
+                  LanguageMenuButton(),
+                  ThemeToggleButton(),
+                ],
+              ],
             )
           : null,
       body: body,
@@ -66,7 +81,9 @@ class ThemeToggleButton extends StatelessWidget {
     final bool dark = theme.isDarkMode;
     return IconButton(
       key: const ValueKey<String>('theme-toggle'),
-      tooltip: dark ? 'Light mode' : 'Dark mode',
+      tooltip: dark
+          ? AppText.of(context).lightMode
+          : AppText.of(context).darkMode,
       onPressed: theme.toggleTheme,
       icon: AnimatedSwitcher(
         duration: themeSwitchDuration,
@@ -80,6 +97,33 @@ class ThemeToggleButton extends StatelessWidget {
           key: ValueKey<bool>(dark),
         ),
       ),
+    );
+  }
+}
+
+/// Translate icon with the three app languages; the chosen one is ticked.
+/// Changes the whole app (and the AI answers) at once.
+class LanguageMenuButton extends StatelessWidget {
+  const LanguageMenuButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final LanguageProvider languages = context.watch<LanguageProvider>();
+    return PopupMenuButton<AppLanguage>(
+      key: const ValueKey<String>('language-menu'),
+      tooltip: AppText.of(context).languageMenu,
+      icon: const Icon(Icons.translate_rounded),
+      initialValue: languages.language,
+      onSelected: languages.setLanguage,
+      itemBuilder: (_) => <PopupMenuEntry<AppLanguage>>[
+        for (final AppLanguage language in AppLanguage.values)
+          CheckedPopupMenuItem<AppLanguage>(
+            key: ValueKey<String>('language-${language.apiValue}'),
+            value: language,
+            checked: language == languages.language,
+            child: Text(language.nativeName),
+          ),
+      ],
     );
   }
 }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_text.dart';
 import '../../models/progress.dart';
 import '../../services/api_exception.dart';
 import '../../services/progress_service.dart';
@@ -78,7 +78,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       Routes.practice,
       arguments: PracticeRouteArgs(
         unitId: topic.unitId,
-        title: 'Practice: Unit ${topic.unitNumber}',
+        unitNumber: topic.unitNumber,
       ),
     );
   }
@@ -87,7 +87,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
   Widget build(BuildContext context) {
     return GlassScaffold(
       background: false,
-      title: 'Meri Progress',
+      title: AppText.of(context).myProgress,
       body: _buildBody(),
     );
   }
@@ -97,8 +97,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
     if (summary == null && _error != null) {
       return ErrorView(error: _error!, onRetry: _load);
     }
+    final AppText t = AppText.of(context);
     if (summary == null) {
-      return const LoadingWidget(message: 'Progress load ho rahi hai...');
+      return LoadingWidget(message: t.loadingProgress);
     }
     final TextTheme text = Theme.of(context).textTheme;
     return RefreshIndicator(
@@ -125,20 +126,18 @@ class _ProgressScreenState extends State<ProgressScreen> {
           if (summary.totalAttempted == 0)
             _EmptyProgress(onPractice: _practiseAll),
           StatsCard(summary: summary),
-          const SectionHeader('Unit progress', icon: Icons.insights_rounded),
+          SectionHeader(t.unitProgress, icon: Icons.insights_rounded),
           for (final UnitProgress unit in summary.units)
             UnitProgressRow(
               key: ValueKey<String>('unit-progress-${unit.unitId}'),
               progress: unit,
             ),
-          const SectionHeader('Weak topics', icon: Icons.warning_amber_rounded),
+          SectionHeader(t.weakTopics, icon: Icons.warning_amber_rounded),
           if (_weakTopics.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                summary.totalAttempted == 0
-                    ? 'Practice shuru karein, phir yahan aap ke kamzor topics nazar aayenge.'
-                    : AppStrings.noWeakTopics,
+                summary.totalAttempted == 0 ? t.weakTopicsHint : t.noWeakTopics,
                 key: const ValueKey<String>('no-weak-topics'),
                 style: text.bodyMedium?.copyWith(
                   color: context.palette.textSecondary,
@@ -174,7 +173,7 @@ class _EmptyProgress extends StatelessWidget {
         child: Column(
           children: <Widget>[
             Text(
-              AppStrings.noProgress,
+              AppText.of(context).noProgress,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
@@ -183,7 +182,7 @@ class _EmptyProgress extends StatelessWidget {
               key: const ValueKey<String>('start-practice'),
               onPressed: onPractice,
               icon: const Icon(Icons.edit_note_rounded),
-              child: const Text('Practice shuru karein'),
+              child: Text(AppText.of(context).startPractice),
             ),
           ],
         ),

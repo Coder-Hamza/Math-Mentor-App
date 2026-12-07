@@ -1,6 +1,7 @@
 """API test fixtures: a fresh app per test, wired to the rolled-back test-DB session."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 
 import pytest
 from fastapi import FastAPI
@@ -14,15 +15,48 @@ from app.main import create_app
 from app.models import User
 from app.repositories import UserRepository
 from app.schemas import UserCreate
+from app.services.email.sender import get_email_sender
 
-PASSWORD = "correct-horse-battery"
+PASSWORD = "correct-horse-battery-7"
 EMAIL = "student@example.com"
 
 
+@dataclass
+class SentEmail:
+    to: str
+    subject: str
+    body: str
+
+    @property
+    def code(self) -> str:
+        """The 6-digit code in the email."""
+        return next(word for word in self.body.split() if word.isdigit() and len(word) == 6)
+
+
+@dataclass
+class FakeEmailSender:
+    """Records emails instead of sending them (tests never touch SMTP)."""
+
+    sent: list[SentEmail] = field(default_factory=list)
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append(SentEmail(to, subject, body))
+
+    @property
+    def last(self) -> SentEmail:
+        return self.sent[-1]
+
+
 @pytest.fixture
-def app(db_session: Session) -> FastAPI:
+def outbox() -> FakeEmailSender:
+    return FakeEmailSender()
+
+
+@pytest.fixture
+def app(db_session: Session, outbox: FakeEmailSender) -> FastAPI:
     application = create_app()
     application.dependency_overrides[get_db] = lambda: db_session
+    application.dependency_overrides[get_email_sender] = lambda: outbox
     return application
 
 
@@ -34,9 +68,12 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 
 @pytest.fixture
 def user(db_session: Session) -> User:
-    return UserRepository(db_session).create(
+    user = UserRepository(db_session).create(
         UserCreate(email=EMAIL, name="Student", password=PASSWORD)
     )
+    user.email_verified = True
+    db_session.flush()
+    return user
 
 
 @pytest.fixture

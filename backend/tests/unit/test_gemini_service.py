@@ -1,9 +1,11 @@
 """GeminiService with a fake transport: prompt building, parsing, errors, retries, privacy."""
 
+import gc
 import logging
+import weakref
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 from google.genai import errors as genai_errors
 from pydantic import SecretStr, ValidationError
@@ -306,7 +308,7 @@ async def test_without_distinct_fallback_only_primary_is_tried(fallback: str | N
     [
         (api_error(401), AINotConfiguredError),
         (api_error(400), AIUnavailableError),
-        (api_error(503), AIUnavailableError),
+        (api_error(500), AIUnavailableError),
     ],
 )
 async def test_other_errors_do_not_trigger_fallback(
@@ -316,6 +318,78 @@ async def test_other_errors_do_not_trigger_fallback(
     with pytest.raises(expected):
         await _fallback_service(fake, gemini_max_retries=0).ask_tutor(**ASK)
     assert [c["model"] for c in fake.calls] == [PRIMARY]
+
+
+# ------------------------------------------------------------------ busy fallback (503)
+
+
+async def test_primary_busy_after_retries_falls_back(caplog: pytest.LogCaptureFixture) -> None:
+    """Seen for real: "This model is currently experiencing high demand" (HTTP 503)."""
+    fake = FakeGenerate(api_error(503), api_error(503), api_error(503), answer_json())
+    with caplog.at_level(logging.WARNING):
+        result = await _fallback_service(fake).ask_tutor(**ASK)
+    assert [c["model"] for c in fake.calls] == [PRIMARY, PRIMARY, PRIMARY, FALLBACK]
+    assert result.model == FALLBACK
+    assert f"Gemini model '{PRIMARY}' is overloaded (HTTP 503)" in caplog.text
+
+
+async def test_busy_primary_is_tried_again_on_the_next_request() -> None:
+    fake = FakeGenerate(api_error(503), answer_json(), answer_json())
+    service = _fallback_service(fake, gemini_max_retries=0)
+    await service.ask_tutor(**ASK)
+    result = await service.ask_tutor(**ASK)
+    assert [c["model"] for c in fake.calls] == [PRIMARY, FALLBACK, PRIMARY]
+    assert result.model == PRIMARY
+
+
+async def test_all_models_busy_is_ai_unavailable() -> None:
+    fake = FakeGenerate(api_error(503))
+    with pytest.raises(AIUnavailableError) as info:
+        await _fallback_service(fake, gemini_max_retries=0).ask_tutor(**ASK)
+    assert [c["model"] for c in fake.calls] == [PRIMARY, FALLBACK]
+    assert (info.value.status_code, info.value.code) == (503, "ai_unavailable")
+
+
+async def test_primary_timeout_falls_back_within_its_share(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Seen for real: an overloaded gemini-3.5-flash just hangs."""
+    fake = FakeGenerate(5.0, answer_json())  # primary hangs for 5 s
+    service = _fallback_service(fake, gemini_timeout_seconds=0.1)
+    with caplog.at_level(logging.WARNING):
+        result = await service.ask_tutor(**ASK)
+    assert [c["model"] for c in fake.calls] == [PRIMARY, FALLBACK]
+    assert result.model == FALLBACK
+    assert f"Gemini model '{PRIMARY}' did not answer in 0s" in caplog.text
+
+
+async def test_primary_gets_only_its_share_of_the_time() -> None:
+    fake = FakeGenerate(0.08, answer_json())  # longer than 60% of 0.1 s
+    result = await _fallback_service(fake, gemini_timeout_seconds=0.1).ask_tutor(**ASK)
+    assert result.model == FALLBACK
+    assert gemini_module.NON_LAST_MODEL_TIME_SHARE == 0.6
+
+
+async def test_all_models_timing_out_is_ai_timeout() -> None:
+    fake = FakeGenerate(5.0)
+    with pytest.raises(AITimeoutError) as info:
+        await _fallback_service(fake, gemini_timeout_seconds=0.05).ask_tutor(**ASK)
+    assert [c["model"] for c in fake.calls] == [PRIMARY, FALLBACK]
+    assert info.value.status_code == 504
+
+
+async def test_timeout_then_busy_is_ai_unavailable() -> None:
+    fake = FakeGenerate(5.0, api_error(503))
+    with pytest.raises(AIUnavailableError):
+        await _fallback_service(fake, gemini_timeout_seconds=0.05, gemini_max_retries=0).ask_tutor(
+            **ASK
+        )
+
+
+async def test_busy_primary_and_quota_fallback_is_quota_error() -> None:
+    fake = FakeGenerate(api_error(503), api_error(429))
+    with pytest.raises(AIQuotaExceededError):
+        await _fallback_service(fake, gemini_max_retries=0).ask_tutor(**ASK)
 
 
 def test_models_property_order() -> None:
@@ -456,12 +530,12 @@ async def test_transient_server_error_is_retried_then_succeeds() -> None:
 async def test_server_error_after_all_retries_is_unavailable() -> None:
     fake = FakeGenerate(api_error(503))
     with pytest.raises(AIUnavailableError) as info:
-        await make_gemini(fake, gemini_max_retries=1).ask_tutor(**ASK)
+        await make_gemini(fake, gemini_max_retries=1, gemini_fallback_model=None).ask_tutor(**ASK)
     assert len(fake.calls) == 2
     assert info.value.status_code == 503
 
 
-@pytest.mark.parametrize("error", [httpx.ConnectError("down"), ConnectionResetError("reset")])
+@pytest.mark.parametrize("error", [httpx2.ConnectError("down"), ConnectionResetError("reset")])
 async def test_network_errors_retry_then_unavailable(error: Exception) -> None:
     fake = FakeGenerate(error)
     with pytest.raises(AIUnavailableError):
@@ -476,7 +550,7 @@ async def test_retry_backoff_is_exponential() -> None:
         sleeps.append(seconds)
 
     service = GeminiService(
-        make_settings(gemini_max_retries=2),
+        make_settings(gemini_max_retries=2, gemini_fallback_model=None),
         generate=FakeGenerate(api_error(503)),
         rate_limiter=RateLimiter(100, 100),
         sleep=record,
@@ -519,6 +593,19 @@ def test_real_client_is_built_lazily_from_settings() -> None:
     generate = service._get_generate()
     assert callable(generate)
     assert service._get_generate() is generate  # cached
+
+
+def test_real_client_stays_alive_between_calls() -> None:
+    """Regression: the SDK closes its HTTP client when the Client object is collected,
+    so the service must keep the Client itself, not just its generate method."""
+    service = GeminiService(make_settings(gemini_api_key=SecretStr("test-key-not-real")))
+    service._get_generate()
+    client = service._client
+    assert client is not None
+    client_ref = weakref.ref(client)
+    del client
+    gc.collect()
+    assert client_ref() is service._client
 
 
 def test_get_gemini_service_is_singleton() -> None:

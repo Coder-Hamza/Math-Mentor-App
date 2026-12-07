@@ -77,6 +77,10 @@ class SolverResponse(BaseModel):
     sympy_verified: bool
     difficulty_level: SolverDifficulty
     pro_tip: str
+    exam_answer: str = Field(
+        description="The whole solution written the way it goes on a board exam answer "
+        "sheet (English, every working line, final answer); empty when unstructured"
+    )
     warning: str | None = None
 
 
@@ -107,4 +111,8 @@ class GeminiSolverAnswer(BaseModel):
     final_answer: str = Field(min_length=1)
     difficulty_level: SolverDifficulty = SolverDifficulty.MEDIUM
     exam_tip: str = Field(min_length=1)
+    exam_solution: list[str] = Field(
+        default_factory=list,
+        description="The complete board-exam answer sheet write-up, one line per item",
+    )
     checks: list[MathCheck] = Field(default_factory=list)

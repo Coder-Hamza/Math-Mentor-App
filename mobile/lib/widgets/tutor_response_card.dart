@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../models/formula.dart';
 import '../models/tutor_response.dart';
 import 'formula_card.dart';
@@ -56,7 +57,7 @@ class TutorResponseCard extends StatelessWidget {
                   if (response.steps.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 14),
                     Text(
-                      'Steps',
+                      AppText.of(context).steps,
                       style: text.titleSmall.weight(FontWeight.w600),
                     ),
                     const SizedBox(height: 6),
@@ -70,7 +71,7 @@ class TutorResponseCard extends StatelessWidget {
                   if (response.formulasUsed.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 12),
                     Text(
-                      'Formulas used',
+                      AppText.of(context).formulasUsed,
                       style: text.titleSmall.weight(FontWeight.w600),
                     ),
                     const SizedBox(height: 6),
@@ -115,7 +116,11 @@ class _GradientHeader extends StatelessWidget {
       decoration: BoxDecoration(gradient: context.palette.accentGradient),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.smart_toy_rounded, size: 18, color: Colors.white),
+          Icon(
+            Icons.smart_toy_rounded,
+            size: 18,
+            color: context.palette.onAccent,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -123,7 +128,7 @@ class _GradientHeader extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelLarge
-                  .weight(FontWeight.w600, color: Colors.white),
+                  .weight(FontWeight.w600, color: context.palette.onAccent),
             ),
           ),
         ],
@@ -174,6 +179,7 @@ class VerificationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     final (
       IconData icon,
       Color color,
@@ -182,14 +188,14 @@ class VerificationBadge extends StatelessWidget {
       VerificationStatus.verified when response.sympyVerified => (
         Icons.check_circle_rounded,
         p.success,
-        'SymPy verified',
+        t.sympyVerified,
       ),
       VerificationStatus.failed => (
         Icons.report_problem_rounded,
         p.error,
-        'Possible mistake found',
+        t.possibleMistake,
       ),
-      _ => (Icons.help_outline_rounded, p.textSecondary, 'Not verified'),
+      _ => (Icons.help_outline_rounded, p.textSecondary, t.notVerified),
     };
     return GlassPill(
       key: ValueKey<String>('badge-${response.verificationStatus.name}'),

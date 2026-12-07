@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.enums import Difficulty, QuestionType
+from app.schemas.ai_schemas import Language
 from app.schemas.common import StrictInputModel
 
 MAX_ANSWER_LENGTH = 500
@@ -36,6 +37,9 @@ class PracticeSubmitRequest(StrictInputModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_ANSWER_LENGTH)
     ] = Field(description="MCQ: the option text or its letter (A-D). Otherwise the answer.")
     time_taken_seconds: Annotated[int, Field(ge=0, le=MAX_TIME_SECONDS)]
+    language: Language = Field(
+        default=Language.URDU_ENGLISH, description="Language of the encouragement message."
+    )
 
 
 class PracticeSubmitResponse(BaseModel):

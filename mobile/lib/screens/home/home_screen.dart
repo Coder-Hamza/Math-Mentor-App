@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/routes.dart';
+import '../../l10n/app_text.dart';
 import '../../models/unit.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/units_provider.dart';
@@ -13,10 +14,11 @@ import '../../widgets/loading_widget.dart';
 import '../../widgets/unit_card.dart';
 import '../practice/practice_screen.dart';
 import '../progress/progress_screen.dart';
+import '../settings/settings_screen.dart';
 import '../solver/solver_screen.dart';
 import '../../core/theme.dart';
 
-/// Home: bottom navigation with Units, Solver, Practice and Progress tabs.
+/// Home: bottom navigation with Units, Solver, Practice, Progress and Settings tabs.
 ///
 /// Tabs are built the first time they are opened (so Practice does not fetch questions
 /// until the student goes there). Practice keeps its state while switching tabs; Progress
@@ -28,6 +30,7 @@ class HomeScreen extends StatefulWidget {
   static const int solverTab = 1;
   static const int practiceTab = 2;
   static const int progressTab = 3;
+  static const int settingsTab = 4;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -64,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildScaffold() {
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     return GlassScaffold(
       showAppBar: false,
       body: IndexedStack(
@@ -85,6 +89,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ProgressScreen(key: ValueKey<int>(_progressVisits))
           else
             const SizedBox.shrink(),
+          if (_opened.contains(HomeScreen.settingsTab))
+            const SettingsScreen()
+          else
+            const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: GlassBottomBar(
@@ -92,28 +100,32 @@ class _HomeScreenState extends State<HomeScreen> {
           key: const ValueKey<String>('bottom-nav'),
           currentIndex: _tab,
           onTap: _select,
-          type: BottomNavigationBarType.fixed, // 4 tabs: keep labels visible
+          type: BottomNavigationBarType.fixed, // 5 tabs: keep labels visible
           backgroundColor: Colors.transparent,
           elevation: 0,
           selectedItemColor: p.accent,
           unselectedItemColor: p.textSecondary,
           selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
-          items: const <BottomNavigationBarItem>[
+          items: <BottomNavigationBarItem>[
             BottomNavigationBarItem(
-              icon: Icon(Icons.menu_book_rounded),
-              label: 'Units',
+              icon: const Icon(Icons.menu_book_rounded),
+              label: t.tabUnits,
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.manage_search_rounded),
-              label: 'Solver',
+              icon: const Icon(Icons.manage_search_rounded),
+              label: t.tabSolver,
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.edit_note_rounded),
-              label: 'Practice',
+              icon: const Icon(Icons.edit_note_rounded),
+              label: t.tabPractice,
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.bar_chart_rounded),
-              label: 'Progress',
+              icon: const Icon(Icons.bar_chart_rounded),
+              label: t.tabProgress,
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.settings_rounded),
+              label: t.tabSettings,
             ),
           ],
         ),
@@ -139,37 +151,11 @@ class _UnitsTabState extends State<UnitsTab> {
     );
   }
 
-  Future<void> _confirmLogout() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Logout karein?'),
-        content: const Text('Aap ko dobara login karna hoga.'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed ?? false) {
-      if (!mounted) {
-        return;
-      }
-      // The app root reacts to the status change and opens the login screen.
-      await context.read<AuthProvider>().logout();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final UnitsProvider provider = context.watch<UnitsProvider>();
     final Loadable<List<Unit>> state = provider.units;
+    final AppText t = AppText.of(context);
     final String? name = context.select<AuthProvider, String?>(
       (AuthProvider a) => a.user?.firstName,
     );
@@ -181,7 +167,7 @@ class _UnitsTabState extends State<UnitsTab> {
         onRetry: () => provider.loadUnits(force: true),
       );
     } else if (!state.hasData) {
-      body = const LoadingWidget(message: 'Units load ho rahe hain...');
+      body = LoadingWidget(message: t.loadingUnits);
     } else {
       final List<Unit> units = state.data!;
       body = RefreshIndicator(
@@ -222,14 +208,6 @@ class _UnitsTabState extends State<UnitsTab> {
         AppStrings.appName,
         style: Theme.of(context).textTheme.titleLarge.weight(FontWeight.w700),
       ),
-      actions: <Widget>[
-        IconButton(
-          key: const ValueKey<String>('logout-button'),
-          tooltip: 'Logout',
-          icon: const Icon(Icons.logout_rounded),
-          onPressed: _confirmLogout,
-        ),
-      ],
       body: body,
     );
   }
@@ -243,17 +221,18 @@ class _Greeting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final AppText t = AppText.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            name == null ? 'Assalam-o-Alaikum!' : 'Assalam-o-Alaikum, $name!',
+            t.greeting(name),
             style: text.titleLarge.weight(FontWeight.w600),
           ),
           Text(
-            'Aaj kaunsa unit parhenge? (${AppStrings.tagline})',
+            t.whichUnit,
             style: text.bodyMedium?.copyWith(
               color: context.palette.textSecondary,
             ),

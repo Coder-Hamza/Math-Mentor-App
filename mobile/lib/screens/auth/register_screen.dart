@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/routes.dart';
 import '../../core/validators.dart';
+import '../../l10n/app_text.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
@@ -20,13 +21,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
+  final TextEditingController _confirm = TextEditingController();
   bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Redraw the password checklist as the student types.
+    _password.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -35,22 +45,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    final bool ok = await context.read<AuthProvider>().register(
-      _name.text,
+    final int? resendAfter = await context.read<AuthProvider>().register(
+      Validators.tidyName(_name.text),
       _email.text,
       _password.text,
+      AppText.of(context).language,
     );
-    if (ok && mounted) {
-      // Registration logs the student straight in.
-      await Navigator.of(context)
-          .pushNamedAndRemoveUntil(Routes.home, (_) => false);
+    if (resendAfter != null && mounted) {
+      // The account exists but needs the emailed code before the first login.
+      await Navigator.of(context).pushNamed(
+        Routes.verifyEmail,
+        arguments: VerifyEmailRouteArgs(
+          email: _email.text.trim(),
+          resendAfterSeconds: resendAfter,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final AuthProvider auth = context.watch<AuthProvider>();
+    final AppText t = AppText.of(context);
     return GlassScaffold(
+      showPreferenceButtons: true,
       body: SafeArea(
         top: false,
         child: Center(
@@ -66,20 +84,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    const AuthHeader(subtitle: 'Naya account banayein'),
-                    if (auth.errorMessage != null)
-                      FormErrorBox(message: auth.errorMessage!),
+                    AuthHeader(subtitle: t.registerSubtitle),
+                    if (auth.error != null)
+                      FormErrorBox(message: t.apiError(auth.error!)),
                     TextFormField(
                       key: const ValueKey<String>('register-name'),
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       autofillHints: const <String>[AutofillHints.name],
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Naam (Name)',
-                        prefixIcon: Icon(Icons.person_outline),
+                      decoration: InputDecoration(
+                        labelText: t.name,
+                        prefixIcon: const Icon(Icons.person_outline),
                       ),
-                      validator: Validators.name,
+                      validator: (String? v) => Validators.name(v, t),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -88,11 +106,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const <String>[AutofillHints.email],
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email_outlined),
+                      decoration: InputDecoration(
+                        labelText: t.email,
+                        prefixIcon: const Icon(Icons.email_outlined),
                       ),
-                      validator: Validators.email,
+                      validator: (String? v) => Validators.email(v, t),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -100,14 +118,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       controller: _password,
                       obscureText: _obscure,
                       autofillHints: const <String>[AutofillHints.newPassword],
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
+                      textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        labelText: 'Password',
-                        helperText: 'Kam az kam 8 characters',
+                        labelText: t.password,
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          tooltip: _obscure ? 'Show password' : 'Hide password',
+                          tooltip: _obscure ? t.showPassword : t.hidePassword,
                           icon: Icon(
                             _obscure
                                 ? Icons.visibility_outlined
@@ -116,12 +132,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
-                      validator: Validators.newPassword,
+                      validator: (String? v) => Validators.newPassword(v, t),
+                    ),
+                    PasswordChecklist(password: _password.text),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      key: const ValueKey<String>('register-confirm'),
+                      controller: _confirm,
+                      obscureText: _obscure,
+                      autofillHints: const <String>[AutofillHints.newPassword],
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        labelText: t.confirmPassword,
+                        prefixIcon: const Icon(Icons.lock_reset_outlined),
+                      ),
+                      validator: (String? v) =>
+                          Validators.confirmPassword(v, _password.text, t),
                     ),
                     const SizedBox(height: 24),
                     SubmitButton(
                       key: const ValueKey<String>('register-button'),
-                      label: 'Register',
+                      label: t.register,
                       busy: auth.isBusy,
                       onPressed: _submit,
                     ),
@@ -134,7 +166,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               Navigator.of(context)
                                   .pushReplacementNamed(Routes.login);
                             },
-                      child: const Text('Pehle se account hai? Login karein'),
+                      child: Text(t.toLogin),
                     ),
                   ],
                 ),

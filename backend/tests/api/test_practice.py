@@ -290,3 +290,50 @@ def test_weak_topics_empty_for_new_student(
 ) -> None:
     response = client.get(f"{API}/progress/weak-topics", headers=auth_headers)
     assert (response.status_code, response.json()) == (200, [])
+
+
+@pytest.mark.parametrize(
+    ("language", "message"),
+    [
+        ("english", "No worries, try again 💪"),
+        ("urdu", "کوئی بات نہیں، دوبارہ کوشش کرو 💪"),
+        ("urdu_english", "Koi baat nahi, dobara koshish karo 💪"),
+    ],
+)
+def test_submit_encouragement_follows_the_language(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    seeded: SyllabusData,
+    db_session: Session,
+    language: str,
+    message: str,
+) -> None:
+    question = _question(db_session, "Combinations")
+    body = client.post(
+        f"{API}/practice/submit",
+        json={
+            "question_id": question.id,
+            "student_answer": "35",
+            "time_taken_seconds": 30,
+            "language": language,
+        },
+        headers=auth_headers,
+    ).json()
+    assert body["encouragement"] == message
+
+
+def test_submit_unknown_language_is_422(
+    client: TestClient, auth_headers: dict[str, str], seeded: SyllabusData, db_session: Session
+) -> None:
+    question = _question(db_session, "Combinations")
+    response = client.post(
+        f"{API}/practice/submit",
+        json={
+            "question_id": question.id,
+            "student_answer": "35",
+            "time_taken_seconds": 30,
+            "language": "french",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422

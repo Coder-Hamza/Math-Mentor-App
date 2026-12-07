@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mathmentor/l10n/app_language.dart';
 import 'package:mathmentor/models/tutor_response.dart';
 import 'package:mathmentor/models/unit.dart';
 import 'package:mathmentor/services/api_service.dart';
@@ -73,7 +74,7 @@ void main() {
       await api.askTutor(
         topicId: 11,
         question: 'Sawal: i ka square kya hai?',
-        language: TutorLanguage.english,
+        language: AppLanguage.english,
       );
       final http.Request request = backend.requests.single;
       expect(request.headers['Content-Type'], startsWith('application/json'));
@@ -198,6 +199,7 @@ void main() {
           (409, 'conflict'): ApiErrorType.emailTaken,
           (422, 'validation_error'): ApiErrorType.validation,
           (429, 'ai_quota_exceeded'): ApiErrorType.aiBusy,
+          (429, 'too_many_login_attempts'): ApiErrorType.tooManyAttempts,
           (502, 'ai_bad_response'): ApiErrorType.aiUnavailable,
           (503, 'ai_unavailable'): ApiErrorType.aiUnavailable,
           (503, 'ai_model_unavailable'): ApiErrorType.aiUnavailable,

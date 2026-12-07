@@ -27,41 +27,49 @@ class GlassPalette extends ThemeExtension<GlassPalette> {
     required this.textPrimary,
     required this.textSecondary,
     required this.gradientEnd,
+    required this.onAccent,
+    required this.grid,
     required this.surface,
     required this.shadow,
   });
 
-  /// Default theme: deep blue-black with electric blue.
+  /// Default theme, "Graphite + Electric Cyan": near-black graphite, frosted grey
+  /// glass, one electric-cyan accent.
   static const GlassPalette dark = GlassPalette(
-    backgroundTop: Color(0xFF0A0E21),
-    backgroundBottom: Color(0xFF1A1F3A),
-    glass: Color(0x14FFFFFF), // white 8%
-    glassBorder: Color(0x26FFFFFF), // white 15%
-    accent: Color(0xFF4FC3F7), // electric blue
-    secondary: Color(0xFFFFB74D), // amber
-    success: Color(0xFF69F0AE),
-    error: Color(0xFFFF5252),
-    textPrimary: Colors.white,
-    textSecondary: Color(0xB3FFFFFF), // white 70%
-    gradientEnd: Color(0xFF7C4DFF), // purple
-    surface: Color(0xFF1A1F3A),
-    shadow: Color(0x66000000),
+    backgroundTop: Color(0xFF0B0D10), // graphite black
+    backgroundBottom: Color(0xFF1C1F24), // graphite
+    glass: Color(0x12FFFFFF), // white 7%: frosted grey on graphite
+    glassBorder: Color(0x24FFFFFF), // white 14%
+    accent: Color(0xFF22D3EE), // electric cyan
+    secondary: Color(0xFFFBBF24), // amber (tips, warnings)
+    success: Color(0xFF34D399),
+    error: Color(0xFFF87171),
+    textPrimary: Color(0xFFF3F4F6),
+    textSecondary: Color(0xFF9CA3AF), // cool grey
+    gradientEnd: Color(0xFF0891B2), // deep teal
+    onAccent: Color(0xFF06141A), // near-black: readable on bright cyan
+    grid: Color(0x0AFFFFFF), // graph-paper lines, white 4%
+    surface: Color(0xFF1C1F24),
+    shadow: Color(0x80000000),
   );
 
+  /// Light twin: pale smoke-grey, smoky white glass, ink text, teal accent.
   static const GlassPalette light = GlassPalette(
-    backgroundTop: Color(0xFFF0F4FF),
-    backgroundBottom: Color(0xFFE8F0FE),
-    glass: Color(0x99FFFFFF), // white 60%
-    glassBorder: Color(0xCCFFFFFF), // white 80%
-    accent: Color(0xFF1565C0), // deep blue
-    secondary: Color(0xFFF57C00), // amber
-    success: Color(0xFF2E7D32),
-    error: Color(0xFFC62828),
-    textPrimary: Color(0xFF1A1A2E),
-    textSecondary: Color(0xFF4A4A6A),
-    gradientEnd: Color(0xFF6A1B9A), // purple
-    surface: Color(0xFFF7F9FF),
-    shadow: Color(0x1F1A1A2E),
+    backgroundTop: Color(0xFFF2F3F5),
+    backgroundBottom: Color(0xFFD9DCE1),
+    glass: Color(0x8CFFFFFF), // white 55%: smoky glass on grey
+    glassBorder: Color(0xD9FFFFFF), // white 85% edge highlight
+    accent: Color(0xFF0E7490), // teal (cyan-700: AA on the grey background)
+    secondary: Color(0xFFB45309), // dark amber
+    success: Color(0xFF047857),
+    error: Color(0xFFDC2626),
+    textPrimary: Color(0xFF0E1014), // ink
+    textSecondary: Color(0xFF4B5563),
+    gradientEnd: Color(0xFF155E75), // deep teal
+    onAccent: Colors.white,
+    grid: Color(0x0F0E1014), // ink 6%
+    surface: Color(0xFFF7F8FA),
+    shadow: Color(0x240E1014),
   );
 
   final Color backgroundTop;
@@ -75,14 +83,20 @@ class GlassPalette extends ThemeExtension<GlassPalette> {
   final Color textPrimary;
   final Color textSecondary;
 
-  /// Purple end of the accent -> purple button / heading gradient.
+  /// Deep end of the accent -> deep-teal button / heading gradient.
   final Color gradientEnd;
+
+  /// Text and icons on the accent gradient (buttons, badges, avatars).
+  final Color onAccent;
+
+  /// The faint graph-paper lines of the background.
+  final Color grid;
 
   /// Opaque fallback surface (dialogs, menus, snack bars).
   final Color surface;
   final Color shadow;
 
-  /// Electric blue -> purple: buttons, badges, gradient headings.
+  /// Electric cyan -> deep teal: buttons, badges, gradient headings.
   LinearGradient get accentGradient => LinearGradient(
     colors: <Color>[accent, gradientEnd],
     begin: Alignment.topLeft,
@@ -108,6 +122,8 @@ class GlassPalette extends ThemeExtension<GlassPalette> {
     textPrimary: textPrimary,
     textSecondary: textSecondary,
     gradientEnd: gradientEnd,
+    onAccent: onAccent,
+    grid: grid,
     surface: surface,
     shadow: shadow,
   );
@@ -130,6 +146,8 @@ class GlassPalette extends ThemeExtension<GlassPalette> {
       textPrimary: mix(textPrimary, other.textPrimary),
       textSecondary: mix(textSecondary, other.textSecondary),
       gradientEnd: mix(gradientEnd, other.gradientEnd),
+      onAccent: mix(onAccent, other.onAccent),
+      grid: mix(grid, other.grid),
       surface: mix(surface, other.surface),
       shadow: mix(shadow, other.shadow),
     );
@@ -177,7 +195,7 @@ ThemeData buildAppTheme(GlassPalette p, Brightness brightness) {
     seedColor: p.accent,
     brightness: brightness,
     primary: p.accent,
-    onPrimary: brightness == Brightness.dark ? p.backgroundTop : Colors.white,
+    onPrimary: p.onAccent,
     secondary: p.secondary,
     error: p.error,
     surface: p.surface,

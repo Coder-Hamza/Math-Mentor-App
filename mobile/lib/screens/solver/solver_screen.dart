@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/chapter_guard.dart';
 import '../../core/constants.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_text.dart';
 import '../../models/solver_result.dart';
 import '../../models/topic.dart';
 import '../../models/unit.dart';
+import '../../providers/language_provider.dart';
 import '../../providers/units_provider.dart';
 import '../../services/api_exception.dart';
 import '../../services/solver_service.dart';
@@ -19,7 +23,7 @@ import '../../widgets/motion.dart';
 import '../../widgets/topic_card.dart';
 import '../../widgets/tutor_response_card.dart';
 
-/// Smart Question Solver: the student types the chapter, the question and (optionally)
+/// Smart Question Solver: the student picks the chapter (one of the 12 units), the question and (optionally)
 /// the book's answer; the AI solves it step by step in the textbook pattern.
 class SolverScreen extends StatefulWidget {
   const SolverScreen({super.key, this.inTab = false});
@@ -27,57 +31,51 @@ class SolverScreen extends StatefulWidget {
   /// Shown as a Home tab (the Home screen paints the background).
   final bool inTab;
 
-  /// Picks the syllabus unit a typed chapter name refers to (for "AI Tutor se poochein").
-  /// Words of 3+ letters are compared; a 5-letter prefix counts ("trigonometry" finds
-  /// "Trigonometric"). Returns null when nothing matches.
-  static Unit? matchUnit(String chapter, List<Unit> units) {
-    List<String> words(String text) => text
-        .toLowerCase()
-        .split(RegExp('[^a-z0-9]+'))
-        .where((String w) => w.length >= 3)
-        .toList();
-    bool same(String a, String b) =>
-        a == b ||
-        (a.length >= 5 &&
-            b.length >= 5 &&
-            a.substring(0, 5) == b.substring(0, 5));
-
-    final List<String> wanted = words(chapter);
-    Unit? best;
-    int bestScore = 0;
-    for (final Unit unit in units) {
-      final List<String> title = words(unit.title);
-      final int score = wanted
-          .where((String w) => title.any((String t) => same(w, t)))
-          .length;
-      if (score > bestScore) {
-        best = unit;
-        bestScore = score;
-      }
-    }
-    return best;
-  }
-
   @override
   State<SolverScreen> createState() => _SolverScreenState();
 }
 
 class _SolverScreenState extends State<SolverScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _chapter = TextEditingController();
   final TextEditingController _question = TextEditingController();
   final TextEditingController _bookAnswer = TextEditingController();
   final FocusNode _questionFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
   final GlobalKey _resultKey = GlobalKey();
 
+  /// The chapter chosen in the dropdown, and the one the shown result was solved for.
+  Unit? _chapter;
+  Unit? _solvedUnit;
+
   bool _solving = false;
   ApiException? _error;
   SolverResult? _result;
 
+  /// The server said the question is not maths / not from the chosen chapter.
+  /// Cleared as soon as the question or the chapter changes.
+  ApiException? _chapterIssue;
+
+  /// Bumped when the chapter is changed from code, to rebuild the dropdown.
+  int _pickerVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _question.addListener(() {
+      if (_chapterIssue != null) {
+        setState(() => _chapterIssue = null);
+      }
+    });
+    // Usually already cached by Home; loads the chapter list otherwise.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<UnitsProvider>().loadUnits();
+      }
+    });
+  }
+
   @override
   void dispose() {
-    _chapter.dispose();
     _question.dispose();
     _bookAnswer.dispose();
     _questionFocus.dispose();
@@ -86,7 +84,12 @@ class _SolverScreenState extends State<SolverScreen> {
   }
 
   Future<void> _solve() async {
-    if (_solving || !(_formKey.currentState?.validate() ?? false)) {
+    final Unit? chapter = _chapter;
+    // A chapter alert on the question field (forceErrorText) fails validate() too,
+    // so a question from another chapter is never sent.
+    if (_solving ||
+        !(_formKey.currentState?.validate() ?? false) ||
+        chapter == null) {
       return;
     }
     FocusScope.of(context).unfocus();
@@ -97,17 +100,27 @@ class _SolverScreenState extends State<SolverScreen> {
     });
     try {
       final SolverResult result = await context.read<SolverService>().solve(
-        chapter: _chapter.text,
+        chapter: chapter.title,
         question: _question.text,
         bookAnswer: _bookAnswer.text,
+        language: context.read<LanguageProvider>().language,
       );
       if (mounted) {
-        setState(() => _result = result);
+        setState(() {
+          _result = result;
+          _solvedUnit = chapter;
+        });
         _scrollToResult();
       }
     } on ApiException catch (e) {
       if (mounted) {
-        setState(() => _error = e);
+        setState(() {
+          if (e.type == ApiErrorType.questionNotInChapter) {
+            _chapterIssue = e;
+          } else {
+            _error = e;
+          }
+        });
       }
     } finally {
       if (mounted) {
@@ -129,11 +142,59 @@ class _SolverScreenState extends State<SolverScreen> {
     });
   }
 
+  Unit? _unitNumbered(int? number) {
+    final List<Unit> units =
+        context.read<UnitsProvider>().units.data ?? const <Unit>[];
+    for (final Unit unit in units) {
+      if (unit.unitNumber == number) {
+        return unit;
+      }
+    }
+    return null;
+  }
+
+  /// Why the question cannot be solved in the chosen chapter (the phone's instant
+  /// keyword check first, then the server's AI answer), or null when it can.
+  ({String message, Unit? suggestion})? _chapterProblem(AppText t) {
+    final Unit? chapter = _chapter;
+    if (chapter == null) {
+      return null;
+    }
+    final Unit? local = _unitNumbered(
+      ChapterGuard.suggestOtherUnit(_question.text, chapter.unitNumber),
+    );
+    final ApiException? issue = _chapterIssue;
+    final Unit? suggestion = local ?? _unitNumbered(issue?.suggestedUnit);
+    if (local == null && issue == null) {
+      return null;
+    }
+    if (local == null && !issue!.isMath) {
+      return (message: t.questionNotMath, suggestion: null);
+    }
+    return (
+      message: t.questionWrongChapter(
+        suggestion == null
+            ? null
+            : t.unitWithTitle(suggestion.unitNumber, suggestion.title),
+      ),
+      suggestion: suggestion,
+    );
+  }
+
+  void _switchChapter(Unit unit) {
+    setState(() {
+      _chapter = unit;
+      _chapterIssue = null;
+      _pickerVersion++;
+    });
+  }
+
   /// "Dobara Solve Karo": keep the chapter, clear the rest, start again at the top.
   void _reset() {
     setState(() {
       _result = null;
       _error = null;
+      _chapterIssue = null;
       _question.clear();
       _bookAnswer.clear();
     });
@@ -147,19 +208,13 @@ class _SolverScreenState extends State<SolverScreen> {
     _questionFocus.requestFocus();
   }
 
-  /// Opens the AI tutor with this question, in the unit the chapter name refers to.
+  /// Opens the AI tutor with this question, in the chapter it was solved for.
   Future<void> _askTutor(SolverResult result) async {
+    final Unit? unit = _solvedUnit;
+    if (unit == null) {
+      return;
+    }
     final UnitsProvider units = context.read<UnitsProvider>();
-    await units.loadUnits();
-    if (!mounted) {
-      return;
-    }
-    final List<Unit> all = units.units.data ?? const <Unit>[];
-    final Unit? unit =
-        SolverScreen.matchUnit(result.chapter, all) ?? await _pickUnit(all);
-    if (unit == null || !mounted) {
-      return;
-    }
     await units.loadTopics(unit.id);
     if (!mounted) {
       return;
@@ -167,11 +222,7 @@ class _SolverScreenState extends State<SolverScreen> {
     final List<Topic> topics = units.topicsFor(unit.id).data ?? const <Topic>[];
     if (topics.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Is unit ke topics load nahi ho sake. Dobara try karein.',
-          ),
-        ),
+        SnackBar(content: Text(AppText.of(context).topicsLoadFailed)),
       );
       return;
     }
@@ -187,36 +238,13 @@ class _SolverScreenState extends State<SolverScreen> {
     );
   }
 
-  Future<Unit?> _pickUnit(List<Unit> units) {
-    return showModalBottomSheet<Unit>(
-      context: context,
-      showDragHandle: true,
-      builder: (BuildContext sheet) => SafeArea(
-        child: ListView(
-          key: const ValueKey<String>('unit-picker'),
-          shrinkWrap: true,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Yeh sawal kis unit ka hai?'),
-            ),
-            for (final Unit unit in units)
-              ListTile(
-                title: Text('Unit ${unit.unitNumber}: ${unit.title}'),
-                onTap: () => Navigator.of(sheet).pop(unit),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final SolverResult? result = _result;
+    final AppText t = AppText.of(context);
     return GlassScaffold(
       background: !widget.inTab,
-      title: 'Sawal Hal Karo',
+      title: t.solverTitle,
       body: ListView(
         key: const ValueKey<String>('solver-list'),
         controller: _scroll,
@@ -224,13 +252,9 @@ class _SolverScreenState extends State<SolverScreen> {
         children: <Widget>[
           _buildForm(),
           if (_solving)
-            const GlassCard(
-              key: ValueKey<String>('solver-loading'),
-              child: LoadingWidget(
-                message:
-                    'Sawal hal ho raha hai... har qadam likha ja raha hai.\n'
-                    '(20-40 seconds lag sakte hain)',
-              ),
+            GlassCard(
+              key: const ValueKey<String>('solver-loading'),
+              child: LoadingWidget(message: t.solving),
             ),
           if (_error != null)
             Padding(
@@ -253,6 +277,7 @@ class _SolverScreenState extends State<SolverScreen> {
 
   Widget _buildForm() {
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     return GlassCard(
       key: const ValueKey<String>('solver-form'),
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -262,45 +287,59 @@ class _SolverScreenState extends State<SolverScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              'Jo sawal samajh nahi aaya, yahan likhein. Hum har qadam '
-              'samjha kar hal karenge.',
+              t.solverIntro,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: p.textSecondary),
             ),
             const SizedBox(height: 14),
-            TextFormField(
-              key: const ValueKey<String>('solver-chapter'),
-              controller: _chapter,
-              enabled: !_solving,
-              maxLength: ApiConfig.maxSolverChapterLength,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Chapter ka naam likhein',
-                hintText: 'e.g. Complex Numbers, Vectors',
-                prefixIcon: Icon(Icons.menu_book_rounded),
-                counterText: '',
-              ),
-              validator: (String? v) => (v ?? '').trim().isEmpty
-                  ? 'Chapter ka naam zaroori hai'
-                  : null,
-            ),
+            _buildChapterPicker(),
             const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey<String>('solver-question'),
-              controller: _question,
-              focusNode: _questionFocus,
-              enabled: !_solving,
-              minLines: 3,
-              maxLines: 8,
-              maxLength: ApiConfig.maxSolverQuestionLength,
-              decoration: const InputDecoration(
-                labelText: 'Apna sawal',
-                hintText: 'Apna sawal yahan likhein...',
-                alignLabelWithHint: true,
-              ),
-              validator: (String? v) =>
-                  (v ?? '').trim().isEmpty ? 'Sawal likhna zaroori hai' : null,
+            // Rebuilt on every keystroke so the chapter alert appears while typing.
+            ListenableBuilder(
+              listenable: _question,
+              builder: (BuildContext context, _) {
+                final ({String message, Unit? suggestion})? problem =
+                    _chapterProblem(t);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    TextFormField(
+                      key: const ValueKey<String>('solver-question'),
+                      controller: _question,
+                      focusNode: _questionFocus,
+                      enabled: !_solving,
+                      minLines: 3,
+                      maxLines: 8,
+                      maxLength: ApiConfig.maxSolverQuestionLength,
+                      forceErrorText: problem?.message,
+                      decoration: InputDecoration(
+                        labelText: t.yourQuestion,
+                        hintText: t.questionHint,
+                        alignLabelWithHint: true,
+                        errorMaxLines: 4,
+                      ),
+                      validator: (String? v) =>
+                          (v ?? '').trim().isEmpty ? t.questionRequired : null,
+                    ),
+                    if (problem?.suggestion case final Unit unit)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          key: const ValueKey<String>('switch-chapter'),
+                          onPressed: _solving
+                              ? null
+                              : () => _switchChapter(unit),
+                          icon: const Icon(Icons.swap_horiz_rounded),
+                          label: Text(
+                            t.switchToUnit(
+                              t.unitWithTitle(unit.unitNumber, unit.title),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -310,10 +349,10 @@ class _SolverScreenState extends State<SolverScreen> {
               maxLength: ApiConfig.maxSolverBookAnswerLength,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _solve(),
-              decoration: const InputDecoration(
-                labelText: 'Book ka jawab (optional)',
-                hintText: 'Agar book mein jawab diya hai to likhein',
-                prefixIcon: Icon(Icons.fact_check_outlined),
+              decoration: InputDecoration(
+                labelText: t.bookAnswerLabel,
+                hintText: t.bookAnswerHint,
+                prefixIcon: const Icon(Icons.fact_check_outlined),
                 counterText: '',
               ),
             ),
@@ -323,35 +362,68 @@ class _SolverScreenState extends State<SolverScreen> {
               onPressed: _solving ? null : _solve,
               icon: const Icon(Icons.search_rounded),
               // The search icon is the 🔍; no emoji in the label as well.
-              child: Text(_solving ? 'Hal ho raha hai...' : 'Hal Karo'),
+              child: Text(_solving ? t.solvingShort : t.solve),
             ),
           ],
         ),
       ),
     );
   }
+
+  /// Dropdown with all syllabus chapters ("Unit 1: Complex Numbers", ...).
+  Widget _buildChapterPicker() {
+    final Loadable<List<Unit>> units = context.watch<UnitsProvider>().units;
+    final List<Unit>? list = units.data;
+    final ApiException? error = units.error;
+    if (list == null && error != null && !units.isLoading) {
+      return ErrorView(
+        key: const ValueKey<String>('solver-chapter-error'),
+        error: error,
+        compact: true,
+        onRetry: () => context.read<UnitsProvider>().loadUnits(force: true),
+      );
+    }
+    final List<Unit> chapters = list ?? const <Unit>[];
+    final AppText t = AppText.of(context);
+    return KeyedSubtree(
+      key: ValueKey<int>(_pickerVersion),
+      child: _chapterDropdown(chapters, t),
+    );
+  }
+
+  Widget _chapterDropdown(List<Unit> chapters, AppText t) {
+    return DropdownButtonFormField<int>(
+      key: const ValueKey<String>('solver-chapter'),
+      initialValue: _chapter?.id,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: t.chooseChapter,
+        hintText: chapters.isEmpty ? t.loadingChapters : t.selectChapter,
+        prefixIcon: const Icon(Icons.menu_book_rounded),
+      ),
+      items: <DropdownMenuItem<int>>[
+        for (final Unit unit in chapters)
+          DropdownMenuItem<int>(
+            value: unit.id,
+            child: Text(
+              t.unitWithTitle(unit.unitNumber, unit.title),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: _solving || chapters.isEmpty
+          ? null
+          : (int? id) => setState(() {
+              _chapter = chapters.firstWhere((Unit u) => u.id == id);
+              _chapterIssue = null;
+            }),
+      validator: (int? id) => id == null ? t.chapterRequired : null,
+    );
+  }
 }
 
-/// Urdu ordinal step labels: "Pehla Qadam", "Doosra Qadam", ...
-String stepLabel(int number) {
-  const List<String> ordinals = <String>[
-    'Pehla',
-    'Doosra',
-    'Teesra',
-    'Chautha',
-    'Paanchwan',
-    'Chhata',
-    'Saatwan',
-    'Aathwan',
-    'Nawan',
-    'Daswan',
-  ];
-  return number >= 1 && number <= ordinals.length
-      ? '${ordinals[number - 1]} Qadam'
-      : 'Qadam $number';
-}
-
-/// The solved question: header, steps, formulas, concepts, answer, tip, buttons.
+/// The solved question: header, steps, formulas, concepts, answer, tip, the board exam
+/// answer sheet write-up, buttons.
 class SolverResultView extends StatelessWidget {
   const SolverResultView({
     super.key,
@@ -367,6 +439,7 @@ class SolverResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     return Column(
       key: const ValueKey<String>('solver-result'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -378,7 +451,7 @@ class SolverResultView extends StatelessWidget {
             child: WarningBox(message: result.warning!),
           ),
         if (result.isStructured) ...<Widget>[
-          const SectionHeader('Hal (Solution)', icon: Icons.stairs_rounded),
+          SectionHeader(t.solutionHeader, icon: Icons.stairs_rounded),
           for (final SolverStep step in result.steps)
             SolverStepCard(
               key: ValueKey<String>('solver-step-${step.stepNumber}'),
@@ -386,7 +459,7 @@ class SolverResultView extends StatelessWidget {
               initiallyExpanded: step.stepNumber == 1,
             ),
           if (result.formulasApplied.isNotEmpty) ...<Widget>[
-            const SectionHeader('Formulas', icon: Icons.functions_rounded),
+            SectionHeader(t.formulas, icon: Icons.functions_rounded),
             _Chips(
               key: const ValueKey<String>('solver-formulas'),
               items: result.formulasApplied,
@@ -395,7 +468,7 @@ class SolverResultView extends StatelessWidget {
             ),
           ],
           if (result.keyConcepts.isNotEmpty) ...<Widget>[
-            const SectionHeader('Key Concepts', icon: Icons.lightbulb_outline),
+            SectionHeader(t.keyConcepts, icon: Icons.lightbulb_outline),
             _Chips(
               key: const ValueKey<String>('solver-concepts'),
               items: result.keyConcepts,
@@ -409,13 +482,15 @@ class SolverResultView extends StatelessWidget {
             child: SelectableText(result.solution),
           ),
         _ProTip(tip: result.proTip),
+        if (result.isStructured && result.examAnswer.isNotEmpty)
+          ExamAnswerCard(text: result.examAnswer),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: GradientButton(
             key: const ValueKey<String>('solve-again'),
             onPressed: onSolveAgain,
             icon: const Icon(Icons.refresh_rounded),
-            child: const Text('Dobara Solve Karo'),
+            child: Text(t.solveAgain),
           ),
         ),
         Padding(
@@ -427,7 +502,7 @@ class SolverResultView extends StatelessWidget {
             ),
             onPressed: onAskTutor,
             icon: const Icon(Icons.smart_toy_rounded),
-            label: const Text('AI Tutor se poochein'),
+            label: Text(t.askTutorInstead),
           ),
         ),
       ],
@@ -468,7 +543,7 @@ class _Header extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: text.labelLarge.weight(
                         FontWeight.w700,
-                        color: Colors.white,
+                        color: context.palette.onAccent,
                       ),
                     ),
                   ),
@@ -480,7 +555,7 @@ class _Header extends StatelessWidget {
             if (result.methodUsed.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10),
               Text(
-                'Tareeqa: ${result.methodUsed}',
+                AppText.of(context).method(result.methodUsed),
                 key: const ValueKey<String>('solver-method'),
                 style: text.titleMedium.weight(FontWeight.w600),
               ),
@@ -509,6 +584,7 @@ class SolverStepCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     return Appear(
       child: GlassCard(
         blur: false,
@@ -517,7 +593,7 @@ class SolverStepCard extends StatelessWidget {
           initiallyExpanded: initiallyExpanded,
           leading: GradientCircle(size: 34, child: Text('${step.stepNumber}')),
           title: Text(
-            stepLabel(step.stepNumber),
+            t.stepLabel(step.stepNumber),
             style: text.titleSmall.weight(FontWeight.w700),
           ),
           subtitle: Text(step.title, style: text.bodySmall),
@@ -530,14 +606,14 @@ class SolverStepCard extends StatelessWidget {
             if (step.formulaUsed != null)
               _MathBox(
                 key: const ValueKey<String>('step-formula'),
-                label: 'Formula',
+                label: t.formula,
                 value: step.formulaUsed!,
                 color: p.accent,
               ),
             if (step.calculation != null)
               _MathBox(
                 key: const ValueKey<String>('step-calculation'),
-                label: 'Calculation',
+                label: t.calculation,
                 value: step.calculation!,
                 color: p.secondary,
               ),
@@ -582,6 +658,7 @@ class _MathBox extends StatelessWidget {
           const SizedBox(height: 2),
           SelectableText(
             value,
+            textDirection: TextDirection.ltr,
             style: mathTextStyle.copyWith(fontSize: 14, color: color),
           ),
         ],
@@ -643,6 +720,7 @@ class _AnswerCard extends StatelessWidget {
     final GlassPalette p = context.palette;
     final bool hasBook = result.bookAnswer != null;
     final bool match = result.answerVerified;
+    final AppText t = AppText.of(context);
     return Appear(
       child: GlassCard(
         key: const ValueKey<String>('solver-answer'),
@@ -653,11 +731,12 @@ class _AnswerCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('Jawab', style: text.labelLarge),
+            Text(t.answer, style: text.labelLarge),
             const SizedBox(height: 2),
             SelectableText(
               result.ourAnswer,
               key: const ValueKey<String>('solver-our-answer'),
+              textDirection: TextDirection.ltr,
               style: mathTextStyle.copyWith(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -667,9 +746,7 @@ class _AnswerCard extends StatelessWidget {
             if (hasBook) ...<Widget>[
               const SizedBox(height: 10),
               Text(
-                match
-                    ? '✅ Book ke jawab se match karta hai!'
-                    : '❌ Book ke jawab se match nahi',
+                match ? t.bookMatch : t.bookNoMatch,
                 key: const ValueKey<String>('book-match'),
                 style: text.titleSmall.weight(
                   FontWeight.w700,
@@ -680,9 +757,7 @@ class _AnswerCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'Book ka jawab: ${result.bookAnswer}\n'
-                    'Book mein kabhi kabhi print ki ghalti hoti hai — apne '
-                    'teacher se confirm karein.',
+                    t.bookMismatchNote(result.bookAnswer!),
                     key: const ValueKey<String>('book-mismatch-note'),
                     style: text.bodySmall,
                   ),
@@ -695,7 +770,7 @@ class _AnswerCard extends StatelessWidget {
                   ? Icons.check_circle_rounded
                   : Icons.help_outline_rounded,
               color: result.sympyVerified ? p.success : p.textSecondary,
-              label: result.sympyVerified ? 'SymPy verified' : 'Not verified',
+              label: result.sympyVerified ? t.sympyVerified : t.notVerified,
             ),
           ],
         ),
@@ -728,7 +803,7 @@ class _ProTip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'Exam Tip',
+                    AppText.of(context).examTip,
                     style: text.titleSmall.weight(
                       FontWeight.w700,
                       color: amber,
@@ -739,6 +814,112 @@ class _ProTip extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The complete solution the way it is written on the board exam answer sheet:
+/// "Q.", Given, To find, Solution, every working line, "Ans:". Can be copied.
+class ExamAnswerCard extends StatelessWidget {
+  const ExamAnswerCard({super.key, required this.text});
+
+  final String text;
+
+  /// Lines a student writes as headings on the answer sheet (shown bold).
+  static bool isHeading(String line) {
+    final String l = line.trimLeft().toLowerCase();
+    return <String>[
+      'q.',
+      'given',
+      'to find',
+      'to prove',
+      'solution',
+      'ans',
+      'hence',
+    ].any(l.startsWith);
+  }
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppText.of(context).examAnswerCopied)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final GlassPalette p = context.palette;
+    final List<String> lines = text.split('\n');
+    final AppText t = AppText.of(context);
+    return Appear(
+      child: GlassCard(
+        key: const ValueKey<String>('solver-exam-answer'),
+        margin: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+        borderColor: p.success.withValues(alpha: 0.7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const Text('📝', style: TextStyle(fontSize: 24)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        t.boardExamAnswer,
+                        style: textTheme.titleMedium.weight(
+                          FontWeight.w700,
+                          color: p.success,
+                        ),
+                      ),
+                      Text(t.boardExamHint, style: textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey<String>('copy-exam-answer'),
+                  tooltip: t.copy,
+                  onPressed: () => _copy(context),
+                  icon: Icon(Icons.copy_rounded, color: p.success),
+                ),
+              ],
+            ),
+            Divider(color: p.glassBorder, height: 20),
+            // Ruled "answer sheet": one line of working per row.
+            for (final String line in lines)
+              line.trim().isEmpty
+                  ? const SizedBox(height: 8)
+                  : Container(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: p.glassBorder.withValues(alpha: 0.5),
+                          ),
+                        ),
+                      ),
+                      // Answer sheets are English: left-to-right even in Urdu.
+                      child: SelectableText(
+                        line,
+                        textDirection: TextDirection.ltr,
+                        style: mathTextStyle.copyWith(
+                          fontSize: 15,
+                          height: 1.4,
+                          color: p.textPrimary,
+                          fontWeight: isHeading(line)
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ),
           ],
         ),
       ),

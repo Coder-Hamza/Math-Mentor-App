@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Final
 
-import httpx
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -30,6 +30,12 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import Settings, get_settings
 from app.schemas.ai_schemas import GeminiTutorAnswer, Language
 from app.schemas.solver_schemas import GeminiSolverAnswer
+from app.services.ai.chapter_check import (
+    CHAPTER_CHECK_SYSTEM_PROMPT,
+    ChapterCheckPrompt,
+    GeminiChapterCheck,
+    build_chapter_check_prompt,
+)
 from app.services.ai.errors import (
     AIBadResponseError,
     AIModelUnavailableError,
@@ -76,6 +82,19 @@ class SolverGeminiResult:
 
 class _ModelNotFoundError(Exception):
     """HTTP 404 for a model name: retired or not available to this key. Internal only."""
+
+
+class _ModelBusyError(Exception):
+    """HTTP 503 for one model after all retries ("high demand"). Internal only."""
+
+
+class _ModelTimeoutError(Exception):
+    """One model did not answer within its share of the time. Internal only."""
+
+
+# When another model is waiting behind it, a model gets only this share of the attempt
+# time, so the next one still has time to answer (an overloaded model often just hangs).
+NON_LAST_MODEL_TIME_SHARE: Final = 0.6
 
 
 class _ModelQuotaError(Exception):
@@ -151,7 +170,7 @@ def _detail(exc: genai_errors.APIError) -> str:
 def _is_transient(exc: Exception) -> bool:
     if isinstance(exc, genai_errors.APIError):
         return exc.code >= 500
-    return isinstance(exc, httpx.TransportError | OSError)
+    return isinstance(exc, httpx2.TransportError | OSError)
 
 
 class GeminiService:
@@ -166,6 +185,10 @@ class GeminiService:
     ) -> None:
         self._settings = settings
         self._generate = generate
+        # The SDK client must stay referenced: when it is garbage-collected it closes its
+        # HTTP connection, and the next call (e.g. a retry) fails with "client has been
+        # closed". Keeping only the bound generate method is NOT enough.
+        self._client: genai.Client | None = None
         self._limiter = rate_limiter or RateLimiter(
             settings.gemini_rate_limit_per_minute, settings.gemini_rate_limit_per_day
         )
@@ -187,8 +210,8 @@ class GeminiService:
             key = self._settings.gemini_api_key
             if key is None or not key.get_secret_value().strip():
                 raise AINotConfiguredError()
-            client = genai.Client(api_key=key.get_secret_value())
-            self._generate = client.aio.models.generate_content
+            self._client = genai.Client(api_key=key.get_secret_value())
+            self._generate = self._client.aio.models.generate_content
         return self._generate
 
     def _config(
@@ -251,27 +274,59 @@ class GeminiService:
         result = parse_solver_answer(text)
         return SolverGeminiResult(result.answer, result.raw_text, model)
 
+    async def check_chapter(self, *, chapter: str, question: str) -> GeminiChapterCheck | None:
+        """Which unit does the question belong to? Asks the light (fallback) model first.
+        None when the answer cannot be read; AI errors propagate (callers fail open)."""
+        prompt = ChapterCheckPrompt(chapter=scrub_pii(chapter), question=scrub_pii(question))
+        _, text = await self._call(
+            build_chapter_check_prompt(prompt),
+            config=self._config(CHAPTER_CHECK_SYSTEM_PROMPT, GeminiChapterCheck),
+            attempt_seconds=self._settings.solver_chapter_check_seconds,
+            light_first=True,
+        )
+        for candidate in _json_candidates(text):
+            try:
+                return GeminiChapterCheck.model_validate_json(candidate)
+            except ValidationError:
+                continue
+        logger.warning("Chapter check answer could not be read")
+        return None
+
     async def _call(
         self,
         contents: str,
         *,
         config: types.GenerateContentConfig | None = None,
         attempt_seconds: float | None = None,
+        light_first: bool = False,
     ) -> tuple[str, str]:
-        """Try each model in order. 404 (model unavailable) or 429 (model quota used up)
-        moves on to the next model; every other error is final."""
+        """Try each model in order. 404 (model unavailable), 429 (model quota used up),
+        503 after all retries (model overloaded) or no answer in time moves on to the next
+        model; every other error is final. A model with another one behind it gets only
+        ``NON_LAST_MODEL_TIME_SHARE`` of ``attempt_seconds``."""
         generate = self._get_generate()
         config = config or self._config()
         attempt_seconds = attempt_seconds or self._settings.gemini_timeout_seconds
         candidates = self._candidates()
+        if light_first:
+            # Small jobs go to the light model first and spare the primary's quota.
+            candidates.reverse()
         quota_waits: list[int] = []
-        for model in candidates:
+        busy = timed_out = False
+        for index, model in enumerate(candidates):
+            is_last = index == len(candidates) - 1
+            seconds = attempt_seconds if is_last else attempt_seconds * NON_LAST_MODEL_TIME_SHARE
             try:
-                return model, await self._call_model(
-                    generate, model, contents, config, attempt_seconds
-                )
+                return model, await self._call_model(generate, model, contents, config, seconds)
+            except _ModelTimeoutError:
+                timed_out = True
+                logger.warning("Gemini model %r did not answer in %.0fs", model, seconds)
             except _ModelNotFoundError:
                 self._unavailable_models.add(model)
+            except _ModelBusyError:
+                # Overload is momentary: the model is NOT skipped on later requests.
+                busy = True
+                logger.warning("Gemini model %r is overloaded (HTTP 503)", model)
             except _ModelQuotaError as exc:
                 self._quota_cooldown_until[model] = self._clock() + exc.retry_after
                 quota_waits.append(exc.retry_after)
@@ -282,6 +337,10 @@ class GeminiService:
                 )
         if quota_waits:
             raise AIQuotaExceededError(min(quota_waits))
+        if busy:
+            raise AIUnavailableError()
+        if timed_out:
+            raise AITimeoutError()
         logger.error("No configured Gemini model is available: %s", ", ".join(self.models))
         raise AIModelUnavailableError()
 
@@ -317,8 +376,8 @@ class GeminiService:
                     response = await generate(model=model, contents=contents, config=config)
             except TimeoutError:
                 logger.warning("Gemini call timed out (attempt %d/%d)", attempt, attempts)
-                raise AITimeoutError() from None
-            except (genai_errors.APIError, httpx.TransportError, OSError) as exc:
+                raise _ModelTimeoutError(model) from None
+            except (genai_errors.APIError, httpx2.TransportError, OSError) as exc:
                 if isinstance(exc, genai_errors.APIError) and exc.code == 404:
                     logger.error("Gemini model %r unavailable (HTTP 404): %s", model, _detail(exc))
                     raise _ModelNotFoundError(model) from exc
@@ -328,6 +387,9 @@ class GeminiService:
                     logger.warning("Transient Gemini error, retrying (%d/%d)", attempt, attempts)
                     await self._sleep(0.5 * 2 ** (attempt - 1))
                     continue
+                if isinstance(exc, genai_errors.APIError) and exc.code == 503:
+                    logger.error("Gemini API error HTTP 503: %s", _detail(exc))
+                    raise _ModelBusyError(model) from exc
                 if isinstance(exc, genai_errors.APIError):
                     raise _map_api_error(exc) from exc
                 logger.error("Gemini unreachable: %s", type(exc).__name__)

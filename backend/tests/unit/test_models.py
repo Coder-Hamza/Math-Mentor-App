@@ -25,6 +25,8 @@ def test_all_mappers_configure() -> None:
 def test_expected_tables_registered() -> None:
     assert set(Base.metadata.tables) == {
         "users",
+        "login_failures",
+        "email_codes",
         "units",
         "topics",
         "formulas",
@@ -37,7 +39,10 @@ def test_expected_tables_registered() -> None:
 @pytest.mark.parametrize(
     ("model", "columns"),
     [
-        (User, {"id", "email", "password_hash", "name", "created_at", "is_active"}),
+        (
+            User,
+            {"id", "email", "password_hash", "name", "created_at", "is_active", "email_verified"},
+        ),
         (Unit, {"id", "unit_number", "title", "description", "page_number"}),
         (Topic, {"id", "unit_id", "title", "description", "difficulty_level"}),
         (Formula, {"id", "topic_id", "name", "expression", "description"}),

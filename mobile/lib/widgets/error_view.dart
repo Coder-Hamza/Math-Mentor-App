@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../services/api_exception.dart';
 import 'glass_card.dart';
 
@@ -30,13 +30,14 @@ class ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlassPalette p = context.palette;
+    final AppText t = AppText.of(context);
     final Widget retry = onRetry != null && error.isRetryable
         ? Padding(
             padding: EdgeInsets.only(top: compact ? 8 : 16),
             child: OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text(AppStrings.retry),
+              label: Text(t.retry),
             ),
           )
         : const SizedBox.shrink();
@@ -57,7 +58,7 @@ class ErrorView extends StatelessWidget {
               children: <Widget>[
                 Icon(_icon, color: p.error),
                 const SizedBox(width: 8),
-                Expanded(child: Text(error.userMessage)),
+                Expanded(child: Text(t.apiError(error))),
               ],
             ),
             retry,
@@ -74,7 +75,7 @@ class ErrorView extends StatelessWidget {
             Icon(_icon, size: 56, color: p.textSecondary),
             const SizedBox(height: 12),
             Text(
-              error.userMessage,
+              t.apiError(error),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),

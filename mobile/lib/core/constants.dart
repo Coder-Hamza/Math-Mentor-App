@@ -41,11 +41,10 @@ class ApiConfig {
   /// The backend caps the tutor at 30 s; allow a little extra for the network.
   static const Duration tutorTimeout = Duration(seconds: 40);
 
-  /// The solver endpoint caps at 45 s (full textbook solutions); plus network slack.
-  static const Duration solverTimeout = Duration(seconds: 55);
+  /// The solver endpoint: 8 s chapter check + 45 s solve (~53 s); plus network slack.
+  static const Duration solverTimeout = Duration(seconds: 65);
 
   static const int maxQuestionLength = 500;
-  static const int maxSolverChapterLength = 200;
   static const int maxSolverQuestionLength = 1000;
   static const int maxSolverBookAnswerLength = 500;
   static const int minPasswordLength = 8;
@@ -54,12 +53,10 @@ class ApiConfig {
 class AppStrings {
   AppStrings._();
 
+  /// The brand name is never translated. Every other text lives in `AppText`
+  /// (lib/l10n/app_text.dart), in English, Urdu and Roman Urdu.
   static const String appName = 'MathMentor AI';
-  static const String tagline = 'Sindh Board HSC-I Mathematics';
-  static const String askHint = 'Apna sawal likhein...';
-  static const String retry = 'Dobara try karein';
-  static const String noProgress =
-      'Abhi koi sawaal hall nahi kiya, practice shuru karein! 📚';
-  static const String noWeakTopics =
-      'Bohat acha! Koi kamzor topic nahi hai! 🌟';
+
+  /// Shown in Settings; keep in step with `version:` in pubspec.yaml.
+  static const String version = '1.0.0';
 }

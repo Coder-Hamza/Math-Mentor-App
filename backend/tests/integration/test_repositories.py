@@ -185,7 +185,7 @@ def user_repo(db_session: Session) -> UserRepository:
 
 
 def _create(repo: UserRepository, email: str = "Ali@Example.com") -> UserCreate:
-    data = UserCreate(email=email, name="Ali", password="correct-horse")
+    data = UserCreate(email=email, name="Ali", password="correct-horse-7")
     repo.create(data)
     return data
 
@@ -195,8 +195,8 @@ class TestUserRepository:
         _create(user_repo)
         user = user_repo.get_by_email("ali@example.com")
         assert user is not None
-        assert user.password_hash != "correct-horse"
-        assert verify_password("correct-horse", user.password_hash)
+        assert user.password_hash != "correct-horse-7"
+        assert verify_password("correct-horse-7", user.password_hash)
 
     def test_get_by_email_is_case_insensitive(self, user_repo: UserRepository) -> None:
         _create(user_repo)
@@ -210,16 +210,16 @@ class TestUserRepository:
 
     def test_authenticate(self, user_repo: UserRepository) -> None:
         _create(user_repo)
-        assert user_repo.authenticate("ali@example.com", "correct-horse") is not None
+        assert user_repo.authenticate("ali@example.com", "correct-horse-7") is not None
         assert user_repo.authenticate("ali@example.com", "wrong-password") is None
-        assert user_repo.authenticate("ghost@example.com", "correct-horse") is None
+        assert user_repo.authenticate("ghost@example.com", "correct-horse-7") is None
 
     def test_inactive_user_cannot_authenticate(self, user_repo: UserRepository) -> None:
         _create(user_repo)
         user = user_repo.get_by_email("ali@example.com")
         assert user is not None
         user_repo.update(user, UserUpdate(is_active=False))
-        assert user_repo.authenticate("ali@example.com", "correct-horse") is None
+        assert user_repo.authenticate("ali@example.com", "correct-horse-7") is None
 
     def test_update_password_rehashes(self, user_repo: UserRepository) -> None:
         _create(user_repo)
@@ -229,7 +229,7 @@ class TestUserRepository:
         user_repo.update(user, UserUpdate(password="new-password-1"))
         assert user.password_hash != old_hash
         assert user_repo.authenticate("ali@example.com", "new-password-1") is user
-        assert user_repo.authenticate("ali@example.com", "correct-horse") is None
+        assert user_repo.authenticate("ali@example.com", "correct-horse-7") is None
 
     def test_update_without_password_keeps_hash(self, user_repo: UserRepository) -> None:
         _create(user_repo)

@@ -23,11 +23,14 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError, NotFoundError
 from app.models import Difficulty, PracticeQuestion, User
 from app.repositories import PracticeQuestionRepository, ProgressRepository, UnitRepository
+from app.schemas.ai_schemas import Language
 from app.schemas.practice import (
     PracticeQuestionPublic,
     PracticeSubmitRequest,
     PracticeSubmitResponse,
 )
+from app.services import messages
+from app.services.messages import localize
 from app.services.practice.answer_matching import Evaluation, evaluate, evaluate_by_similarity
 
 logger = logging.getLogger(__name__)
@@ -63,19 +66,21 @@ def calculate_points(difficulty: Difficulty, time_taken: int, is_correct: bool) 
     return BASE_POINTS[difficulty] + bonus
 
 
-def get_encouragement(is_correct: bool, streak: int) -> str:
-    """Urdu/English message.
+def get_encouragement(
+    is_correct: bool, streak: int, language: Language = Language.URDU_ENGLISH
+) -> str:
+    """Encouraging message in the student's language.
 
     ``streak`` is the streak *including* this answer when it is correct, and the streak
     that was just broken when it is wrong.
     """
     if is_correct and streak >= STREAK_CELEBRATION:
-        return f"Shabash! {streak} sawaal lagataar sahi! 🔥"
+        return localize(messages.ENCOURAGE_STREAK, language).format(streak=streak)
     if is_correct:
-        return "Bilkul sahi! Bohat acha! ✅"
+        return localize(messages.ENCOURAGE_CORRECT, language)
     if streak >= STREAK_CELEBRATION:
-        return "Himmat mat haro! Agle mein zaroor sahi hoga 🌟"
-    return "Koi baat nahi, dobara koshish karo 💪"
+        return localize(messages.ENCOURAGE_STREAK_BROKEN, language)
+    return localize(messages.ENCOURAGE_WRONG, language)
 
 
 def _with_timeout(
@@ -180,7 +185,9 @@ class PracticeService:
             new_total_points=total_points,
             streak=streak,
             encouragement=get_encouragement(
-                evaluation.is_correct, streak if evaluation.is_correct else previous_streak
+                evaluation.is_correct,
+                streak if evaluation.is_correct else previous_streak,
+                request.language,
             ),
             already_solved=already_solved,
         )

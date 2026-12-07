@@ -30,7 +30,7 @@ def get_tutor_service(
     "/ask",
     summary="Ask the AI tutor a question about a topic",
     description=(
-        "Gemini writes a step-by-step answer (Urdu/English or English); SymPy checks every "
+        "Gemini writes a step-by-step answer (English, Urdu or Roman Urdu); SymPy checks every "
         "machine-checkable claim. `verification_status` is `verified`, `failed` (a likely "
         "mistake — see `warning`) or `unverifiable` (nothing could be checked). The student "
         "always gets the answer. No personal data is sent to Gemini. Max 30 s."

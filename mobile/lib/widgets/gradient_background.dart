@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 
-/// Screen background: the palette's vertical gradient plus three soft "glass orbs"
-/// (accent top-right, secondary bottom-left, a faint glow in the centre).
+/// Screen background: the palette's graphite gradient, a faint graph-paper grid
+/// (the maths-notebook touch, fading out towards the bottom) and three soft "glass
+/// orbs" (cyan top-right, steel grey bottom-left, a faint teal glow in the centre).
+///
+/// The grid is painted once and never repaints.
 ///
 /// The orbs are radial gradients, not real blurs: they look the same as a circle
 /// blurred by 60-80 px but cost almost nothing to paint. They drift into place
@@ -61,13 +64,19 @@ class _GradientBackgroundState extends State<GradientBackground>
         fit: StackFit.expand,
         children: <Widget>[
           RepaintBoundary(
+            child: CustomPaint(
+              key: const ValueKey<String>('graph-grid'),
+              painter: _GridPainter(color: p.grid),
+            ),
+          ),
+          RepaintBoundary(
             child: AnimatedBuilder(
               animation: _t,
               builder: (BuildContext context, _) => CustomPaint(
                 painter: _OrbsPainter(
                   progress: _t.value,
                   accent: p.accent,
-                  secondary: p.secondary,
+                  secondary: p.textSecondary,
                   glow: p.gradientEnd,
                   strength: dark ? 1 : 0.7,
                 ),
@@ -79,6 +88,52 @@ class _GradientBackgroundState extends State<GradientBackground>
       ),
     );
   }
+}
+
+/// Graph paper: thin lines every [spacing] px, a stronger line every 5th, fading
+/// from the top of the screen to nothing two thirds of the way down.
+class _GridPainter extends CustomPainter {
+  const _GridPainter({required this.color});
+
+  static const double spacing = 28;
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect area = Offset.zero & size;
+    final Shader fade = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: <Color>[color, color.withValues(alpha: 0)],
+      stops: const <double>[0.15, 0.7],
+    ).createShader(area);
+    final Paint thin = Paint()
+      ..shader = fade
+      ..strokeWidth = 0.5;
+    final Paint bold = Paint()
+      ..shader = fade
+      ..strokeWidth = 1;
+    int i = 0;
+    for (double x = 0; x <= size.width; x += spacing, i++) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        i % 5 == 0 ? bold : thin,
+      );
+    }
+    i = 0;
+    for (double y = 0; y <= size.height; y += spacing, i++) {
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        i % 5 == 0 ? bold : thin,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter old) => old.color != color;
 }
 
 class _OrbsPainter extends CustomPainter {
@@ -123,29 +178,29 @@ class _OrbsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final double drift = (1 - progress) * 40;
-    // Top right: accent orb (~blur 60).
+    // Top right: electric cyan orb (~blur 60).
     _orb(
       canvas,
       Offset(size.width * 0.9 + drift, size.height * 0.1 - drift),
       size.width * 0.55,
       accent,
-      0.38,
+      0.30,
     );
-    // Bottom left: secondary orb (~blur 80).
+    // Bottom left: steel-grey orb (~blur 80), the "grey glass" light.
     _orb(
       canvas,
       Offset(size.width * 0.05 - drift, size.height * 0.88 + drift),
-      size.width * 0.65,
+      size.width * 0.7,
       secondary,
-      0.26,
+      0.22,
     );
-    // Centre: subtle purple glow.
+    // Centre: faint deep-teal glow.
     _orb(
       canvas,
       Offset(size.width * 0.5, size.height * 0.48),
       size.width * 0.6,
       glow,
-      0.12,
+      0.10,
     );
   }
 

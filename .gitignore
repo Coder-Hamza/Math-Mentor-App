@@ -28,3 +28,6 @@ mobile/android/.gradle/
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Test APK built by build-apk.cmd
+/MathMentor-AI.apk

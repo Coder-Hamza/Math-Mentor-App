@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_text.dart';
 import '../../models/practice_question.dart';
 import '../../models/practice_result.dart';
+import '../../providers/language_provider.dart';
 import '../../services/api_exception.dart';
 import '../../services/practice_service.dart';
 import '../../widgets/error_view.dart';
@@ -23,14 +25,16 @@ class PracticeScreen extends StatefulWidget {
   const PracticeScreen({
     super.key,
     this.unitId,
-    this.title = 'Practice',
+    this.unitNumber,
     this.onHome,
     this.inTab = false,
   });
 
   /// Practise one unit only (from the weak-topics list); null = all units.
   final int? unitId;
-  final String title;
+
+  /// Shown in the title ("Practice: Unit 6"); null = all units.
+  final int? unitNumber;
 
   /// What "Home" does on the summary; defaults to closing this screen.
   final VoidCallback? onHome;
@@ -138,6 +142,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             questionId: _question.id,
             answer: answer,
             timeTakenSeconds: _stopwatch.elapsed.inSeconds,
+            language: context.read<LanguageProvider>().language,
           );
       if (!mounted) {
         return;
@@ -197,9 +202,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppText t = AppText.of(context);
+    final int? unitNumber = widget.unitNumber;
     return GlassScaffold(
       background: !widget.inTab,
-      title: widget.title,
+      title: unitNumber == null ? t.practice : t.practiceUnit(unitNumber),
       actions: <Widget>[
         if (_results.isNotEmpty)
           Center(
@@ -216,7 +223,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const LoadingWidget(message: 'Sawaal load ho rahe hain...');
+      return LoadingWidget(message: AppText.of(context).loadingQuestions);
     }
     if (_loadError != null) {
       return ErrorView(error: _loadError!, onRetry: _load);
@@ -244,6 +251,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final PracticeResult? result = _result;
     final bool answered = result != null;
     final bool isLast = _index + 1 >= total;
+    final AppText t = AppText.of(context);
 
     return ListView(
       controller: _scroll,
@@ -275,9 +283,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               maxLines: question.questionType == QuestionType.long ? 4 : 2,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                hintText: 'Apna jawab likhein (e.g. 3/2, 2 + 3i, x = 1, y = 2)',
-              ),
+              decoration: InputDecoration(hintText: t.answerHint),
             ),
           ),
         if (_submitError != null)
@@ -296,15 +302,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
               key: const ValueKey<String>('submit-answer'),
               onPressed: _currentAnswer.isEmpty || _submitting ? null : _submit,
               icon: _submitting
-                  ? const SizedBox.square(
+                  ? SizedBox.square(
                       dimension: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: context.palette.onAccent,
                       ),
                     )
                   : const Icon(Icons.check_rounded),
-              child: Text(_submitting ? 'Check ho raha hai...' : 'Submit'),
+              child: Text(_submitting ? t.checking : t.submit),
             ),
           )
         else ...<Widget>[
@@ -318,7 +324,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               icon: Icon(
                 isLast ? Icons.flag_rounded : Icons.arrow_forward_rounded,
               ),
-              child: Text(isLast ? 'Result dekhein' : 'Agla Sawaal'),
+              child: Text(isLast ? t.seeResult : t.nextQuestion),
             ),
           ),
         ],
@@ -372,11 +378,11 @@ class QuestionCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'Sawaal $number/$total',
+                    AppText.of(context).questionCounter(number, total),
                     key: const ValueKey<String>('question-counter'),
                     style: text.labelLarge.weight(
                       FontWeight.w700,
-                      color: Colors.white,
+                      color: context.palette.onAccent,
                     ),
                   ),
                 ),
@@ -386,8 +392,8 @@ class QuestionCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Unit ${question.unitNumber}: ${question.unitTitle} · '
-              '${question.topicTitle}',
+              '${AppText.of(context).unitWithTitle(question.unitNumber, question.unitTitle)}'
+              ' · ${question.topicTitle}',
               style: text.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -482,7 +488,7 @@ class McqOptionButton extends StatelessWidget {
                       child: Text(
                         letter,
                         style: TextStyle(
-                          color: highlighted ? Colors.white : color,
+                          color: highlighted ? context.palette.onAccent : color,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -528,6 +534,7 @@ class PracticeSummary extends StatelessWidget {
       0,
       (int sum, PracticeResult r) => sum + r.pointsEarned,
     );
+    final AppText t = AppText.of(context);
     return ListView(
       key: const ValueKey<String>('practice-summary'),
       padding: const EdgeInsets.all(24),
@@ -539,7 +546,7 @@ class PracticeSummary extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         GradientText(
-          'Session mukammal!',
+          t.sessionComplete,
           textAlign: TextAlign.center,
           style: text.headlineSmall,
         ),
@@ -552,17 +559,17 @@ class PracticeSummary extends StatelessWidget {
               children: <Widget>[
                 _SummaryRow(
                   key: const ValueKey<String>('summary-points'),
-                  label: 'Points earned',
+                  label: t.pointsEarned,
                   value: '🏆 $points',
                 ),
                 _SummaryRow(
                   key: const ValueKey<String>('summary-correct'),
-                  label: 'Sahi (correct)',
+                  label: t.correctCount,
                   value: '✅ $correct',
                 ),
                 _SummaryRow(
                   key: const ValueKey<String>('summary-wrong'),
-                  label: 'Ghalat (wrong)',
+                  label: t.wrongCount,
                   value: '❌ $wrong',
                 ),
               ],
@@ -574,7 +581,7 @@ class PracticeSummary extends StatelessWidget {
           key: const ValueKey<String>('play-again'),
           onPressed: onPlayAgain,
           icon: const Icon(Icons.replay_rounded),
-          child: const Text('Dobara Khelo'),
+          child: Text(t.playAgain),
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
@@ -584,7 +591,7 @@ class PracticeSummary extends StatelessWidget {
           ),
           onPressed: onHome,
           icon: const Icon(Icons.home_rounded),
-          label: const Text('Home'),
+          label: Text(t.home),
         ),
       ],
     );
@@ -631,12 +638,15 @@ class _EmptyPractice extends StatelessWidget {
               color: context.palette.textSecondary,
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Abhi practice ke liye koi sawaal nahi.',
+            Text(
+              AppText.of(context).noPracticeQuestions,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            OutlinedButton(onPressed: onHome, child: const Text('Home')),
+            OutlinedButton(
+              onPressed: onHome,
+              child: Text(AppText.of(context).home),
+            ),
           ],
         ),
       ),

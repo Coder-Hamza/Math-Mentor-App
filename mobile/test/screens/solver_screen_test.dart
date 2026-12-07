@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mathmentor/l10n/app_language.dart';
+import 'package:mathmentor/l10n/app_text.dart';
 import 'package:mathmentor/core/constants.dart';
 import 'package:mathmentor/models/solver_result.dart';
 import 'package:mathmentor/models/topic.dart';
-import 'package:mathmentor/models/unit.dart';
 import 'package:mathmentor/screens/solver/solver_screen.dart';
+import 'package:mathmentor/services/api_exception.dart';
+import 'package:mathmentor/widgets/error_view.dart';
 import 'package:mathmentor/screens/tutor/tutor_screen.dart';
 import 'package:mathmentor/widgets/tutor_response_card.dart';
 
@@ -35,6 +39,7 @@ Map<String, Object?> solverJson({
   bool sympyVerified = true,
   String? warning,
   List<Map<String, Object?>>? steps,
+  String? examAnswer = examAnswerText,
   String solution = 'Sawal: ...\n\nJawab: x = 2, x = 3',
 }) => <String, Object?>{
   'question': question,
@@ -74,8 +79,21 @@ Map<String, Object?> solverJson({
   'sympy_verified': sympyVerified,
   'difficulty_level': 'easy',
   'pro_tip': 'Jawab ko wapas equation mein rakh kar check karein.',
+  'exam_answer': examAnswer,
   'warning': warning,
 };
+
+const String examAnswerText =
+    'Q. Solve x^2 - 5x + 6 = 0\n\n'
+    'Given: x^2 - 5x + 6 = 0\n'
+    'Solution:\n'
+    'x(x - 2) - 3(x - 2) = 0\n'
+    '=> x = 2 or x = 3\n'
+    'Ans: x = 2, x = 3';
+
+final Finder examCard = find.byKey(
+  const ValueKey<String>('solver-exam-answer'),
+);
 
 Future<FakeBackend> openSolver(
   WidgetTester tester, {
@@ -91,13 +109,20 @@ Future<FakeBackend> openSolver(
   return b;
 }
 
+Future<void> pickChapter(WidgetTester tester, String label) async {
+  await tester.tap(chapterField);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> fillForm(
   WidgetTester tester, {
-  String chapter = 'Complex Numbers',
+  String chapter = 'Unit 1: Complex Numbers',
   String q = question,
   String? book,
 }) async {
-  await tester.enterText(chapterField, chapter);
+  await pickChapter(tester, chapter);
   await tester.enterText(questionField, q);
   if (book != null) {
     await tester.enterText(bookField, book);
@@ -143,7 +168,7 @@ void main() {
         tester,
         response: solverJson(),
       );
-      expect(find.text('Chapter ka naam likhein'), findsOneWidget);
+      expect(find.text('Chapter chunein'), findsOneWidget);
       expect(find.text('Book ka jawab (optional)'), findsOneWidget);
       expect(find.text('Hal Karo'), findsOneWidget);
       expect(
@@ -155,15 +180,58 @@ void main() {
       );
 
       await solve(tester);
-      expect(find.text('Chapter ka naam zaroori hai'), findsOneWidget);
+      expect(find.text('Chapter chunna zaroori hai'), findsOneWidget);
       expect(find.text('Sawal likhna zaroori hai'), findsOneWidget);
       expect(backend.calls('POST', '/solver/solve'), isEmpty);
 
-      await tester.enterText(chapterField, '   ');
       await tester.enterText(questionField, question);
       await solve(tester);
-      expect(find.text('Chapter ka naam zaroori hai'), findsOneWidget);
+      expect(find.text('Chapter chunna zaroori hai'), findsOneWidget);
       expect(backend.calls('POST', '/solver/solve'), isEmpty);
+    });
+
+    testWidgets('the chapter dropdown lists all 12 units', (
+      WidgetTester tester,
+    ) async {
+      await openSolver(tester);
+      final DropdownButton<int> dropdown = tester.widget<DropdownButton<int>>(
+        find.descendant(
+          of: chapterField,
+          matching: find.byType(DropdownButton<int>),
+        ),
+      );
+      expect(
+        <String>[
+          for (final DropdownMenuItem<int> item in dropdown.items!)
+            (item.child as Text).data!,
+        ],
+        <String>[
+          for (int i = 0; i < 12; i++) 'Unit ${i + 1}: ${unitTitles[i]}',
+        ],
+      );
+    });
+
+    testWidgets('chapters that fail to load show a retry', (
+      WidgetTester tester,
+    ) async {
+      final FakeBackend backend = FakeBackend()
+        ..withSyllabus()
+        ..onError('GET', '/units/', 503, 'service_unavailable');
+      await openSolver(tester, backend: backend);
+      final Finder error = find.byKey(
+        const ValueKey<String>('solver-chapter-error'),
+      );
+      expect(error, findsOneWidget);
+      expect(chapterField, findsNothing);
+
+      backend.on('GET', '/units/', unitsJson);
+      await tester.tap(
+        find.descendant(of: error, matching: find.text(roman.retry)),
+      );
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
+      await pickChapter(tester, 'Unit 3: Vectors');
+      expect(find.text('Unit 3: Vectors'), findsOneWidget);
     });
 
     testWidgets('"Done" on the book-answer field solves', (
@@ -188,7 +256,6 @@ void main() {
             find.descendant(of: f, matching: find.byType(TextField)),
           )
           .maxLength;
-      expect(limit(chapterField), ApiConfig.maxSolverChapterLength);
       expect(limit(questionField), 1000);
       expect(limit(bookField), 500);
     });
@@ -376,10 +443,12 @@ void main() {
         steps: <Map<String, Object?>>[],
         solution: 'Plain text solution',
         warning: 'Format sahi nahi aaya.',
+        examAnswer: '',
       ),
     );
     await fillForm(tester);
     await solve(tester);
+    expect(examCard, findsNothing);
     expect(
       find.byKey(const ValueKey<String>('solver-plain-solution')),
       findsOneWidget,
@@ -400,7 +469,7 @@ void main() {
     expect(find.text('Request timeout, dobara try karein.'), findsOneWidget);
 
     backend.on('POST', '/solver/solve', solverJson());
-    await tester.tap(find.text(AppStrings.retry));
+    await tester.tap(find.text(roman.retry));
     await tester.pumpAndSettle();
     expect(resultView, findsOneWidget);
     expect(backend.calls('POST', '/solver/solve'), hasLength(2));
@@ -419,15 +488,123 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(resultView, findsNothing);
+    expect(
+      find.descendant(
+        of: chapterField,
+        matching: find.text('Unit 1: Complex Numbers'),
+      ),
+      findsOneWidget,
+    );
     String text(Finder f) => tester
         .widget<TextField>(
           find.descendant(of: f, matching: find.byType(TextField)),
         )
         .controller!
         .text;
-    expect(text(chapterField), 'Complex Numbers');
     expect(text(questionField), isEmpty);
     expect(text(bookField), isEmpty);
+  });
+
+  group('Board exam answer', () {
+    testWidgets('comes last, after the exam tip, line by line', (
+      WidgetTester tester,
+    ) async {
+      await openSolver(tester, response: solverJson());
+      await fillForm(tester);
+      await solve(tester);
+
+      await scrollTo(tester, examCard);
+      expect(find.text('Board Exam Answer'), findsOneWidget);
+      expect(
+        find.textContaining('Paper mein bilkul aise likhein'),
+        findsOneWidget,
+      );
+      for (final String line in <String>[
+        'Q. Solve x^2 - 5x + 6 = 0',
+        'Given: x^2 - 5x + 6 = 0',
+        'x(x - 2) - 3(x - 2) = 0',
+        'Ans: x = 2, x = 3',
+      ]) {
+        expect(
+          find.descendant(of: examCard, matching: find.text(line)),
+          findsOneWidget,
+        );
+      }
+      final double tipY = tester
+          .getTopLeft(find.byKey(const ValueKey<String>('solver-pro-tip')))
+          .dy;
+      expect(tester.getTopLeft(examCard).dy, greaterThan(tipY));
+      FontWeight? weight(String line) => tester
+          .widget<SelectableText>(
+            find.ancestor(
+              of: find.descendant(of: examCard, matching: find.text(line)),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .style!
+          .fontWeight;
+      expect(weight('Ans: x = 2, x = 3'), FontWeight.w700);
+      expect(weight('x(x - 2) - 3(x - 2) = 0'), FontWeight.w400);
+    });
+
+    testWidgets('copy puts the whole answer on the clipboard', (
+      WidgetTester tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied =
+                (call.arguments as Map<Object?, Object?>)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await openSolver(tester, response: solverJson());
+      await fillForm(tester);
+      await solve(tester);
+      final Finder copy = find.byKey(
+        const ValueKey<String>('copy-exam-answer'),
+      );
+      await scrollTo(tester, copy);
+      await tester.tap(copy);
+      await tester.pump();
+      expect(copied, examAnswerText);
+      expect(find.text('Board exam answer copy ho gaya'), findsOneWidget);
+    });
+
+    testWidgets('not shown when the server sends none', (
+      WidgetTester tester,
+    ) async {
+      await openSolver(tester, response: solverJson(examAnswer: null));
+      await fillForm(tester);
+      await solve(tester);
+      await scrollTo(tester, find.byKey(const ValueKey<String>('ask-tutor')));
+      expect(examCard, findsNothing);
+    });
+
+    test('isHeading', () {
+      for (final String line in <String>[
+        'Q. Find x',
+        'Given: a = 1',
+        'To find: x',
+        'To prove: LHS = RHS',
+        'Solution:',
+        'Ans: 5',
+        'Hence proved.',
+      ]) {
+        expect(ExamAnswerCard.isHeading(line), isTrue, reason: line);
+      }
+      expect(ExamAnswerCard.isHeading('x = 2'), isFalse);
+      expect(ExamAnswerCard.isHeading('∴ x = 2'), isFalse);
+    });
   });
 
   group('AI Tutor se poochein', () {
@@ -473,43 +650,25 @@ void main() {
       expect(input.controller!.text, 'x' * ApiConfig.maxQuestionLength);
     });
 
-    testWidgets('unknown chapter: the student picks the unit', (
+    testWidgets('opens the tutor in the chosen chapter (Vectors)', (
       WidgetTester tester,
     ) async {
-      final Map<String, Object?> body = solverJson()
-        ..['chapter'] = 'Mixed revision';
-      final FakeBackend backend = await openSolver(tester, response: body);
-      await fillForm(tester, chapter: 'Mixed revision');
+      final FakeBackend backend = FakeBackend()
+        ..withSyllabus()
+        ..on('GET', '/units/3/topics', topicsJson)
+        ..on('POST', '/solver/solve', solverJson()..['chapter'] = 'Vectors');
+      await openSolver(tester, backend: backend);
+      await fillForm(tester, chapter: 'Unit 3: Vectors');
       await solve(tester);
+      expect(lastBody(backend)['chapter_name'], 'Vectors');
 
       final Finder ask = find.byKey(const ValueKey<String>('ask-tutor'));
       await scrollTo(tester, ask);
       await tester.tap(ask);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('unit-picker')), findsOneWidget);
-      expect(find.text('Yeh sawal kis unit ka hai?'), findsOneWidget);
-
-      await tester.tap(find.text('Unit 1: Complex Numbers'));
       await tester.pumpAndSettle();
       expect(find.byType(TutorScreen), findsOneWidget);
-      expect(backend.calls('GET', '/units/1/topics'), hasLength(1));
-    });
-
-    testWidgets('closing the picker stays on the solver', (
-      WidgetTester tester,
-    ) async {
-      final Map<String, Object?> body = solverJson()..['chapter'] = 'Misc';
-      await openSolver(tester, response: body);
-      await fillForm(tester, chapter: 'Misc');
-      await solve(tester);
-      final Finder ask = find.byKey(const ValueKey<String>('ask-tutor'));
-      await scrollTo(tester, ask);
-      await tester.tap(ask);
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(200, 40)); // outside the sheet
-      await tester.pumpAndSettle();
-      expect(find.byType(TutorScreen), findsNothing);
-      expect(resultView, findsOneWidget);
+      expect(find.textContaining('Unit 3: Vectors'), findsOneWidget);
+      expect(backend.calls('GET', '/units/3/topics'), hasLength(1));
     });
 
     testWidgets('a unit without topics shows a message', (
@@ -548,25 +707,15 @@ void main() {
   });
 
   group('helpers', () {
-    final List<Unit> units = unitsJson.map(Unit.fromJson).toList();
-
-    test('matchUnit finds the unit for a typed chapter', () {
-      Unit? match(String chapter) => SolverScreen.matchUnit(chapter, units);
-      expect(match('Complex Numbers')?.unitNumber, 1);
-      expect(match('complex no.')?.unitNumber, 1);
-      expect(match('VECTORS')?.unitNumber, 3);
-      expect(match('Binomial theorem')?.unitNumber, 7);
-      expect(match('Linear programming ch 9')?.unitNumber, 9);
-      expect(match('trigonometry application')?.unitNumber, 11);
-      expect(match('Chemistry'), isNull);
-      expect(match(''), isNull);
-    });
-
-    test('stepLabel uses Urdu ordinals', () {
-      expect(stepLabel(1), 'Pehla Qadam');
-      expect(stepLabel(2), 'Doosra Qadam');
-      expect(stepLabel(10), 'Daswan Qadam');
-      expect(stepLabel(11), 'Qadam 11');
+    test('stepLabel uses ordinals in every language', () {
+      expect(roman.stepLabel(1), 'Pehla Qadam');
+      expect(roman.stepLabel(2), 'Doosra Qadam');
+      expect(roman.stepLabel(10), 'Daswan Qadam');
+      expect(roman.stepLabel(11), 'Qadam 11');
+      const AppText urdu = AppText(AppLanguage.urdu);
+      expect(urdu.stepLabel(1), 'پہلا قدم');
+      expect(urdu.stepLabel(12), 'قدم 12');
+      expect(const AppText(AppLanguage.english).stepLabel(3), 'Step 3');
     });
 
     test('SolverResult.fromJson', () {
@@ -579,10 +728,144 @@ void main() {
       expect(r.steps[2].formulaUsed, isNull); // "" -> null
       expect(r.bookAnswer, isNull);
       expect(r.warning, isNull);
+      expect(r.examAnswer, examAnswerText);
+      expect(
+        SolverResult.fromJson(solverJson(examAnswer: null)).examAnswer,
+        isEmpty,
+      );
       expect(r.difficulty, Difficulty.easy);
       expect(r.isStructured, isTrue);
       expect(r.formulasApplied, hasLength(1));
       expect(r.keyConcepts, <String>['Quadratic equation', 'Factorisation']);
+    });
+  });
+
+  group('chapter check', () {
+    final Finder switchButton = find.byKey(
+      const ValueKey<String>('switch-chapter'),
+    );
+
+    String questionError(WidgetTester tester) =>
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: questionField,
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration!
+            .errorText ??
+        '';
+
+    testWidgets('a question from another chapter shows a red alert at once '
+        'and cannot be sent', (WidgetTester tester) async {
+      final FakeBackend backend = await openSolver(
+        tester,
+        response: solverJson(),
+      );
+      await fillForm(
+        tester,
+        q: 'Find the inverse of the matrix [[1, 2], [3, 4]]',
+      );
+      expect(
+        questionError(tester),
+        roman.questionWrongChapter('Unit 2: Matrices & Determinants'),
+      );
+      await solve(tester);
+      expect(backend.calls('POST', '/solver/solve'), isEmpty);
+
+      // One tap switches the chapter; the alert goes and the question is sent.
+      await tester.tap(switchButton);
+      await tester.pumpAndSettle();
+      expect(questionError(tester), isEmpty);
+      expect(find.text('Unit 2: Matrices & Determinants'), findsOneWidget);
+      await solve(tester);
+      expect(lastBody(backend)['chapter_name'], 'Matrices & Determinants');
+    });
+
+    testWidgets('editing the question clears the alert', (
+      WidgetTester tester,
+    ) async {
+      await openSolver(tester);
+      await fillForm(tester, q: 'Find the dot product of a and b vectors');
+      expect(questionError(tester), contains('Unit 3: Vectors'));
+      await tester.enterText(questionField, question);
+      await tester.pump();
+      expect(questionError(tester), isEmpty);
+      expect(switchButton, findsNothing);
+    });
+
+    testWidgets('the server check: another chapter', (
+      WidgetTester tester,
+    ) async {
+      final FakeBackend backend = FakeBackend()
+        ..withSyllabus()
+        ..handle(
+          'POST',
+          '/solver/solve',
+          (_) async => jsonResponse(<String, Object?>{
+            'error': <String, Object?>{
+              'code': 'question_not_in_chapter',
+              'message': 'no',
+              'details': <Object?>[
+                <String, Object?>{'is_math': true, 'suggested_unit': 9},
+              ],
+            },
+          }, 422),
+        );
+      await openSolver(tester, backend: backend);
+      await fillForm(tester);
+      await solve(tester);
+      expect(
+        questionError(tester),
+        roman.questionWrongChapter('Unit 9: Linear Programming'),
+      );
+      expect(find.byType(ErrorView), findsNothing);
+      // Changing the chapter clears the server's alert.
+      await pickChapter(tester, 'Unit 9: Linear Programming');
+      expect(questionError(tester), isEmpty);
+    });
+
+    testWidgets('the server check: not maths', (WidgetTester tester) async {
+      final FakeBackend backend = FakeBackend()
+        ..withSyllabus()
+        ..handle(
+          'POST',
+          '/solver/solve',
+          (_) async => jsonResponse(<String, Object?>{
+            'error': <String, Object?>{
+              'code': 'question_not_in_chapter',
+              'message': 'no',
+              'details': <Object?>[
+                <String, Object?>{'is_math': false, 'suggested_unit': null},
+              ],
+            },
+          }, 422),
+        );
+      await openSolver(tester, backend: backend);
+      await fillForm(tester, q: 'Who built the Badshahi Mosque?');
+      await solve(tester);
+      expect(questionError(tester), roman.questionNotMath);
+      expect(switchButton, findsNothing);
+      await tester.enterText(questionField, question);
+      await tester.pump();
+      expect(questionError(tester), isEmpty);
+    });
+
+    testWidgets('server mismatch without a known unit', (
+      WidgetTester tester,
+    ) async {
+      final FakeBackend backend = FakeBackend()
+        ..withSyllabus()
+        ..onError('POST', '/solver/solve', 422, 'question_not_in_chapter');
+      await openSolver(tester, backend: backend);
+      await fillForm(tester);
+      await solve(tester);
+      expect(questionError(tester), roman.questionWrongChapter(null));
+      expect(
+        roman.apiError(const ApiException(ApiErrorType.questionNotInChapter)),
+        roman.questionWrongChapter(null),
+      );
     });
   });
 }

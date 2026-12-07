@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../models/topic.dart';
 import 'glass_card.dart';
 import 'motion.dart';
@@ -74,7 +75,7 @@ class DifficultyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassPill(
-      label: difficulty.label,
+      label: AppText.of(context).difficulty(difficulty),
       color: colorFor(difficulty, context.palette),
     );
   }

@@ -24,28 +24,30 @@ Future<void> tapTab(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('bottom navigation has Units, Practice and Progress', (
-    WidgetTester tester,
-  ) async {
-    final FakeBackend backend = backendWithEverything();
-    usePhoneScreen(tester);
-    await pumpApp(tester, backend, prefs: loggedIn);
+  testWidgets(
+    'bottom navigation has Units, Solver, Practice, Progress and Settings',
+    (WidgetTester tester) async {
+      final FakeBackend backend = backendWithEverything();
+      usePhoneScreen(tester);
+      await pumpApp(tester, backend, prefs: loggedIn);
 
-    final BottomNavigationBar nav = tester.widget(
-      find.byKey(const ValueKey<String>('bottom-nav')),
-    );
-    expect(nav.items.map((BottomNavigationBarItem i) => i.label), <String>[
-      'Units',
-      'Solver',
-      'Practice',
-      'Progress',
-    ]);
-    expect(nav.currentIndex, 0);
-    expect(find.byType(UnitCard), findsWidgets);
-    // Other tabs are not built (no requests) until opened.
-    expect(backend.calls('GET', '/practice/random'), isEmpty);
-    expect(backend.calls('GET', '/progress/'), isEmpty);
-  });
+      final BottomNavigationBar nav = tester.widget(
+        find.byKey(const ValueKey<String>('bottom-nav')),
+      );
+      expect(nav.items.map((BottomNavigationBarItem i) => i.label), <String>[
+        'Units',
+        'Solver',
+        'Practice',
+        'Progress',
+        'Settings',
+      ]);
+      expect(nav.currentIndex, 0);
+      expect(find.byType(UnitCard), findsWidgets);
+      // Other tabs are not built (no requests) until opened.
+      expect(backend.calls('GET', '/practice/random'), isEmpty);
+      expect(backend.calls('GET', '/progress/'), isEmpty);
+    },
+  );
 
   testWidgets('practice tab keeps its session while switching tabs', (
     WidgetTester tester,

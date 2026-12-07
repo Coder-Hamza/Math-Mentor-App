@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy.orm import Session
 
 from app.core.config import SYLLABUS_DIR, Settings, get_settings
@@ -15,6 +16,32 @@ def test_secrets_are_masked_in_repr() -> None:
     assert "real-key" not in repr(settings)
     assert settings.gemini_api_key is not None
     assert settings.gemini_api_key.get_secret_value() == "real-key"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgres://u:p@ep-x.neon.tech/db?sslmode=require",
+        "postgresql://u:p@ep-x.neon.tech/db?sslmode=require",
+        "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require",
+    ],
+)
+def test_hosted_database_urls_use_psycopg(url: str) -> None:
+    settings = Settings(database_url=url, test_database_url=url)
+    expected = "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require"
+    assert settings.database_url == expected
+    assert settings.test_database_url == expected
+
+
+def test_other_database_urls_are_left_alone() -> None:
+    settings = Settings(database_url="sqlite://", test_database_url=None)
+    assert settings.database_url == "sqlite://"
+    assert settings.test_database_url is None
+
+
+def test_login_rate_limit_defaults() -> None:
+    settings = Settings(database_url="postgresql+psycopg://u:p@h/db")
+    assert (settings.login_max_failures, settings.login_failure_window_minutes) == (5, 15)
 
 
 def test_syllabus_dir_points_at_repo_folder() -> None:

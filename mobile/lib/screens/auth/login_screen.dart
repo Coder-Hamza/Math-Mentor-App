@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../core/routes.dart';
 import '../../core/validators.dart';
+import '../../l10n/app_text.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/api_exception.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
 import 'auth_widgets.dart';
@@ -33,20 +35,34 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    final bool ok = await context.read<AuthProvider>().login(
+    final AuthProvider auth = context.read<AuthProvider>();
+    final bool ok = await auth.login(
       _email.text,
       _password.text,
+      AppText.of(context).language,
     );
-    if (ok && mounted) {
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
       await Navigator.of(context)
           .pushNamedAndRemoveUntil(Routes.home, (_) => false);
+    } else if (auth.error?.type == ApiErrorType.emailNotVerified) {
+      // The server has just emailed a code (or one sent a moment ago still works).
+      auth.clearError();
+      await Navigator.of(context).pushNamed(
+        Routes.verifyEmail,
+        arguments: VerifyEmailRouteArgs(email: _email.text.trim()),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final AuthProvider auth = context.watch<AuthProvider>();
+    final AppText t = AppText.of(context);
     return GlassScaffold(
+      showPreferenceButtons: true,
       body: SafeArea(
         top: false,
         child: Center(
@@ -62,26 +78,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    const AuthHeader(
-                      subtitle: 'Login karein aur seekhna shuru karein',
-                    ),
+                    AuthHeader(subtitle: t.loginSubtitle),
                     if (auth.sessionExpired)
-                      const FormErrorBox(
-                        message: 'Session khatam ho gaya. Dobara login karein.',
-                      ),
-                    if (auth.errorMessage != null)
-                      FormErrorBox(message: auth.errorMessage!),
+                      FormErrorBox(message: t.sessionExpired),
+                    if (auth.error != null)
+                      FormErrorBox(message: t.apiError(auth.error!)),
                     TextFormField(
                       key: const ValueKey<String>('login-email'),
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const <String>[AutofillHints.email],
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email_outlined),
+                      decoration: InputDecoration(
+                        labelText: t.email,
+                        prefixIcon: const Icon(Icons.email_outlined),
                       ),
-                      validator: Validators.email,
+                      validator: (String? v) => Validators.email(v, t),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -92,10 +104,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: t.password,
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          tooltip: _obscure ? 'Show password' : 'Hide password',
+                          tooltip: _obscure ? t.showPassword : t.hidePassword,
                           icon: Icon(
                             _obscure
                                 ? Icons.visibility_outlined
@@ -104,12 +116,29 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
-                      validator: Validators.requiredPassword,
+                      validator: (String? v) =>
+                          Validators.requiredPassword(v, t),
                     ),
-                    const SizedBox(height: 24),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        key: const ValueKey<String>('forgot-password'),
+                        onPressed: auth.isBusy
+                            ? null
+                            : () {
+                                auth.clearError();
+                                Navigator.of(context).pushNamed(
+                                  Routes.forgotPassword,
+                                  arguments: _email.text.trim(),
+                                );
+                              },
+                        child: Text(t.forgotPasswordLink),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     SubmitButton(
                       key: const ValueKey<String>('login-button'),
-                      label: 'Login',
+                      label: t.login,
                       busy: auth.isBusy,
                       onPressed: _submit,
                     ),
@@ -122,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               Navigator.of(context)
                                   .pushReplacementNamed(Routes.register);
                             },
-                      child: const Text('Account nahi hai? Register karein'),
+                      child: Text(t.toRegister),
                     ),
                   ],
                 ),

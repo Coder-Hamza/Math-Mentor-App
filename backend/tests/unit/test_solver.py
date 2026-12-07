@@ -21,6 +21,7 @@ from app.services.ai.solver_prompts import (
     SOLVER_SYSTEM_PROMPT,
     SolverPrompt,
     build_solver_prompt,
+    render_exam_answer,
     render_solution,
 )
 from app.services.tutor import solver_service as solver_module
@@ -44,9 +45,12 @@ from tests.fakes import (
 
 QUESTION = "Solve x^2 - 5x + 6 = 0"
 
+ROMAN = Language.URDU_ENGLISH  # the default request language
+
 
 def _service(fake: FakeGenerate, **overrides: Any) -> SolverService:
-    settings = {"gemini_max_retries": 0} | overrides
+    # The chapter check has its own tests (test_chapter_check.py).
+    settings = {"gemini_max_retries": 0, "solver_chapter_check": False} | overrides
     return SolverService(make_gemini(fake, **settings), make_settings(**settings))
 
 
@@ -108,6 +112,12 @@ class TestPrompt:
             "exam tip",
             '"final_answer"',
             '"checks"',
+            '"exam_solution"',
+            "exam answer sheet",
+            "full marks",
+            "no Roman Urdu",
+            '"Ans: ..."',
+            '"Hence proved."',
         ):
             assert phrase in SOLVER_SYSTEM_PROMPT, phrase
 
@@ -122,6 +132,7 @@ class TestPrompt:
         assert "Simplify (3+2i)+(2)" in text
         assert "Roman Urdu" in text
         assert "HSC-I, Sindh Board" in text
+        assert "board-exam answer sheet version in exam_solution" in text
 
     def test_prompt_without_book_answer_and_in_english(self) -> None:
         text = build_solver_prompt(
@@ -174,6 +185,49 @@ def test_render_solution_skips_empty_given_and_to_find() -> None:
     assert "Diya hua" not in text
     assert "Poochha gaya" not in text
     assert text.startswith("Sawal:")
+
+
+# ------------------------------------------------------------------ board exam answer
+
+
+def test_render_exam_answer_uses_the_answer_sheet_lines() -> None:
+    answer = GeminiSolverAnswer.model_validate(
+        GOOD_SOLUTION | {"exam_solution": ["Given: a = 1  ", "  ", "Solution:", "Ans: 1"]}
+    )
+    text = render_exam_answer(answer, "Find a")
+    assert text.splitlines() == ["Q. Find a", "", "Given: a = 1", "Solution:", "Ans: 1"]
+
+
+def test_render_exam_answer_full_fixture() -> None:
+    text = render_exam_answer(GeminiSolverAnswer.model_validate(GOOD_SOLUTION), "Solve it")
+    lines = text.splitlines()
+    assert lines[:3] == ["Q. Solve it", "", "Given: x^2 - 5x + 6 = 0"]
+    assert lines[-1] == "Ans: x = 2, x = 3"
+    assert "x(x - 2) - 3(x - 2) = 0" in lines
+
+
+def test_render_exam_answer_falls_back_to_the_steps() -> None:
+    answer = GeminiSolverAnswer.model_validate(GOOD_SOLUTION | {"exam_solution": []})
+    assert render_exam_answer(answer, "Solve x^2 - 5x + 6 = 0").splitlines() == [
+        "Q. Solve x^2 - 5x + 6 = 0",
+        "",
+        "Given: x^2 - 5x + 6 = 0",
+        "To find: x ki values",
+        "Solution:",
+        "x^2 - 2x - 3x + 6 = 0",
+        "Factorisation: ab = 0 => a = 0 or b = 0",
+        "(x - 2)(x - 3) = 0",
+        "x = 2, x = 3",
+        "Ans: x = 2, x = 3",
+    ]
+
+
+def test_render_exam_answer_fallback_without_given_or_to_find() -> None:
+    data = GOOD_SOLUTION | {"exam_solution": [], "given": [], "to_find": []}
+    data = {k: v for k, v in data.items() if k != "exam_solution"}  # field is optional
+    lines = render_exam_answer(GeminiSolverAnswer.model_validate(data), "Q").splitlines()
+    assert lines[:3] == ["Q. Q", "", "Solution:"]
+    assert not any(line.startswith(("Given", "To find")) for line in lines)
 
 
 # ------------------------------------------------------------------ parsing
@@ -258,7 +312,7 @@ async def test_book_answer_that_differs_is_not_verified_and_warns() -> None:
     fake = FakeGenerate(solution_json())
     response = await _service(fake).solve_question(_request(book_answer="x = 1, x = 6"))
     assert response.answer_verified is False
-    assert response.warning == WARNING_BOOK_MISMATCH
+    assert response.warning == WARNING_BOOK_MISMATCH[ROMAN]
     assert response.sympy_verified is True  # our own maths still checks out
 
 
@@ -266,13 +320,13 @@ async def test_wrong_maths_is_flagged() -> None:
     bad = solution_json(checks=[{"lhs": "2**2 - 5*2 + 6", "rhs": "1"}])
     response = await _service(FakeGenerate(bad)).solve_question(_request())
     assert response.sympy_verified is False
-    assert response.warning == WARNING_SYMPY_FAILED
+    assert response.warning == WARNING_SYMPY_FAILED[ROMAN]
 
 
 async def test_mismatch_and_wrong_maths_both_warn() -> None:
     bad = solution_json(checks=[{"lhs": "1", "rhs": "2"}])
     response = await _service(FakeGenerate(bad)).solve_question(_request(book_answer="9"))
-    assert response.warning == f"{WARNING_BOOK_MISMATCH} {WARNING_SYMPY_FAILED}"
+    assert response.warning == f"{WARNING_BOOK_MISMATCH[ROMAN]} {WARNING_SYMPY_FAILED[ROMAN]}"
 
 
 async def test_no_checks_is_not_sympy_verified_but_no_warning() -> None:
@@ -288,9 +342,10 @@ async def test_unstructured_reply_is_still_shown() -> None:
     assert response.steps == []
     assert response.answer_verified is False
     assert response.sympy_verified is False
-    assert response.warning == WARNING_UNSTRUCTURED
-    assert response.pro_tip == UNSTRUCTURED_TIP
+    assert response.warning == WARNING_UNSTRUCTURED[ROMAN]
+    assert response.pro_tip == UNSTRUCTURED_TIP[ROMAN]
     assert response.book_answer == "2, 3"
+    assert response.exam_answer == ""
 
 
 async def test_gemini_budget_timeout() -> None:
@@ -312,7 +367,7 @@ async def test_check_timeout_degrades_to_warning(monkeypatch: pytest.MonkeyPatch
     response = await service.solve_question(_request(book_answer="x = 2, x = 3"))
     assert response.sympy_verified is False
     assert response.answer_verified is False
-    assert response.warning == f"{WARNING_BOOK_MISMATCH} {WARNING_CHECK_TIMEOUT}"
+    assert response.warning == f"{WARNING_BOOK_MISMATCH[ROMAN]} {WARNING_CHECK_TIMEOUT[ROMAN]}"
     assert response.steps  # the solution is still delivered
 
 

@@ -1,3 +1,4 @@
+import '../l10n/app_language.dart';
 import '../models/practice_question.dart';
 import '../models/practice_result.dart';
 import 'api_service.dart';
@@ -35,11 +36,13 @@ class PracticeService {
     required int questionId,
     required String answer,
     required int timeTakenSeconds,
+    AppLanguage language = AppLanguage.fallback,
   }) async {
     final Object? json = await _api.post('/practice/submit', <String, Object?>{
       'question_id': questionId,
       'student_answer': answer,
       'time_taken_seconds': timeTakenSeconds,
+      'language': language.apiValue,
     });
     if (json is! Map<String, dynamic>) {
       throw const ApiException(ApiErrorType.unknown);

@@ -1,8 +1,9 @@
-/// Glassmorphism theme: ThemeProvider persistence, the toggle on every screen,
+/// Glassmorphism theme: ThemeProvider persistence, the toggle (login) and the Settings switch,
 /// glass widgets, animations and the reduced-effects (low-end) fallback.
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,11 +112,7 @@ void main() {
       WidgetTester tester,
     ) async {
       usePhoneScreen(tester);
-      final StorageService storage = await pumpApp(
-        tester,
-        everything(),
-        prefs: loggedIn,
-      );
+      final StorageService storage = await pumpApp(tester, everything());
       expect(brightnessOf(tester, toggle), Brightness.dark);
       expect(
         find.descendant(of: toggle, matching: find.byIcon(Icons.light_mode)),
@@ -140,7 +137,7 @@ void main() {
       WidgetTester tester,
     ) async {
       usePhoneScreen(tester);
-      await pumpApp(tester, everything(), prefs: loggedIn);
+      await pumpApp(tester, everything());
       await tester.tap(toggle);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
@@ -167,42 +164,44 @@ void main() {
         everything(),
         prefs: <String, Object>{...loggedIn, 'isDarkMode': false},
       );
-      expect(brightnessOf(tester, toggle), Brightness.light);
+      expect(
+        brightnessOf(tester, find.byKey(const ValueKey<String>('bottom-nav'))),
+        Brightness.light,
+      );
     });
 
-    testWidgets('every screen has the toggle in its app bar', (
-      WidgetTester tester,
-    ) async {
-      usePhoneScreen(tester);
-      await pumpApp(tester, everything(), prefs: loggedIn);
-      expect(toggle, findsOneWidget); // Units
-
-      await tester.tap(find.text('Complex Numbers'));
-      await tester.pumpAndSettle();
-      expect(toggle, findsOneWidget); // Unit detail
-      await tester.tap(find.text('Introduction to Complex Numbers'));
-      await tester.pumpAndSettle();
-      expect(toggle, findsOneWidget); // Topic detail
-      await tester.tap(find.byKey(const ValueKey<String>('ask-ai-button')));
-      await tester.pumpAndSettle();
-      expect(find.byType(TutorScreen), findsOneWidget);
-      expect(toggle, findsOneWidget); // Tutor
-      for (int i = 0; i < 3; i++) {
+    testWidgets(
+      'inside the app the buttons are gone; Settings has the switch',
+      (WidgetTester tester) async {
+        usePhoneScreen(tester);
+        final StorageService storage = await pumpApp(
+          tester,
+          everything(),
+          prefs: loggedIn,
+        );
+        final Finder languageMenu = find.byKey(
+          const ValueKey<String>('language-menu'),
+        );
+        expect(toggle, findsNothing); // Units
+        expect(languageMenu, findsNothing);
+        await tester.tap(find.text('Complex Numbers'));
+        await tester.pumpAndSettle();
+        expect(toggle, findsNothing); // Unit detail
         await tester.pageBack();
         await tester.pumpAndSettle();
-      }
 
-      for (final String tab in <String>['Solver', 'Practice', 'Progress']) {
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const ValueKey<String>('bottom-nav')),
-            matching: find.text(tab),
-          ),
+        await openSettingsTab(tester);
+        final Finder darkSwitch = find.byKey(
+          const ValueKey<String>('settings-dark-mode'),
         );
+        expect(tester.widget<SwitchListTile>(darkSwitch).value, isTrue);
+        await tester.tap(darkSwitch);
         await tester.pumpAndSettle();
-        expect(toggle, findsOneWidget, reason: tab);
-      }
-    });
+        expect(tester.widget<SwitchListTile>(darkSwitch).value, isFalse);
+        expect(brightnessOf(tester, darkSwitch), Brightness.light);
+        expect(storage.isDarkMode, isFalse);
+      },
+    );
 
     testWidgets('login screen: glass form card and toggle', (
       WidgetTester tester,
@@ -353,7 +352,8 @@ void main() {
       expect(GlassCard.fillFor(p, opacity: 0.3).a, closeTo(0.3, 0.01));
       final Color tinted = GlassCard.fillFor(p, tint: p.error);
       expect(tinted, isNot(p.glass));
-      expect(tinted.r, greaterThan(p.glass.r - 0.0001));
+      // Neutral glass (r == g) takes on the red of the tint.
+      expect(tinted.r, greaterThan(tinted.g));
     });
 
     testWidgets('glow and border colour are painted', (
@@ -519,21 +519,43 @@ void main() {
   });
 
   group('Palette and typography', () {
-    test('dark and light palettes match the design spec', () {
-      expect(GlassPalette.dark.backgroundTop, const Color(0xFF0A0E21));
-      expect(GlassPalette.dark.backgroundBottom, const Color(0xFF1A1F3A));
-      expect(GlassPalette.dark.accent, const Color(0xFF4FC3F7));
-      expect(GlassPalette.dark.secondary, const Color(0xFFFFB74D));
-      expect(GlassPalette.dark.success, const Color(0xFF69F0AE));
-      expect(GlassPalette.dark.error, const Color(0xFFFF5252));
-      expect(GlassPalette.dark.glass.a, closeTo(0.08, 0.005));
-      expect(GlassPalette.dark.glassBorder.a, closeTo(0.15, 0.005));
-      expect(GlassPalette.light.backgroundTop, const Color(0xFFF0F4FF));
-      expect(GlassPalette.light.accent, const Color(0xFF1565C0));
-      expect(GlassPalette.light.secondary, const Color(0xFFF57C00));
-      expect(GlassPalette.light.textPrimary, const Color(0xFF1A1A2E));
-      expect(GlassPalette.light.glass.a, closeTo(0.6, 0.005));
-      expect(GlassPalette.light.glassBorder.a, closeTo(0.8, 0.005));
+    test('Graphite + Electric Cyan palettes match the design spec', () {
+      const GlassPalette dark = GlassPalette.dark;
+      const GlassPalette light = GlassPalette.light;
+      expect(dark.backgroundTop, const Color(0xFF0B0D10));
+      expect(dark.backgroundBottom, const Color(0xFF1C1F24));
+      expect(dark.accent, const Color(0xFF22D3EE));
+      expect(dark.glass, const Color(0x12FFFFFF));
+      expect(dark.onAccent.computeLuminance(), lessThan(0.05));
+      expect(light.backgroundTop, const Color(0xFFF2F3F5));
+      expect(light.backgroundBottom, const Color(0xFFD9DCE1));
+      expect(light.textPrimary, const Color(0xFF0E1014));
+      expect(light.accent, const Color(0xFF0E7490));
+      expect(light.onAccent, Colors.white);
+      // Smoky glass: translucent white on the grey background.
+      expect(light.glass.a, closeTo(0.55, 0.005));
+    });
+
+    double contrast(Color a, Color b) {
+      final double la = a.computeLuminance();
+      final double lb = b.computeLuminance();
+      return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+    }
+
+    test('text is readable in both modes (WCAG AA)', () {
+      for (final GlassPalette p in <GlassPalette>[
+        GlassPalette.dark,
+        GlassPalette.light,
+      ]) {
+        for (final Color bg in <Color>[p.backgroundTop, p.backgroundBottom]) {
+          expect(contrast(p.textPrimary, bg), greaterThan(7));
+          expect(contrast(p.textSecondary, bg), greaterThan(4.5));
+          expect(contrast(p.accent, bg), greaterThan(3));
+        }
+        // Button text on both ends of the accent gradient.
+        expect(contrast(p.onAccent, p.accent), greaterThan(3));
+        expect(contrast(p.onAccent, p.gradientEnd), greaterThan(3));
+      }
     });
 
     test('lerp blends every colour; copyWith overrides', () {

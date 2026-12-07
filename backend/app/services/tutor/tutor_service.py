@@ -26,34 +26,21 @@ from app.schemas.ai_schemas import (
     TutorResponse,
     VerificationStatus,
 )
+from app.services import messages
 from app.services.ai.errors import AITimeoutError
 from app.services.ai.gemini_service import GeminiService, describe_answer
 from app.services.mathematics.verifier import VerificationResult, verify_identity
+from app.services.messages import LocalizedText, localize_optional
 
 logger = logging.getLogger(__name__)
 
 MAX_CHECKS: Final = 10
 
-WARNING_UNVERIFIABLE: Final = (
-    "This answer could not be checked automatically by the math engine. "
-    "Please review the steps carefully."
-)
-WARNING_PARTIAL: Final = (
-    "Some steps could not be checked automatically by the math engine; "
-    "the steps that were checked are correct."
-)
-WARNING_FAILED: Final = (
-    "The math engine found a possible mistake in this answer. "
-    "Please double-check the steps with your teacher or textbook."
-)
-WARNING_UNSTRUCTURED: Final = (
-    "The tutor's answer was not in the expected format, so it is shown as plain text "
-    "and could not be checked by the math engine."
-)
-WARNING_VERIFY_TIMEOUT: Final = (
-    "The math engine took too long to check this answer, so it is not verified. "
-    "Please review the steps carefully."
-)
+WARNING_UNVERIFIABLE: Final = messages.TUTOR_UNVERIFIABLE
+WARNING_PARTIAL: Final = messages.TUTOR_PARTIAL
+WARNING_FAILED: Final = messages.TUTOR_FAILED
+WARNING_UNSTRUCTURED: Final = messages.TUTOR_UNSTRUCTURED
+WARNING_VERIFY_TIMEOUT: Final = messages.TUTOR_VERIFY_TIMEOUT
 
 
 @dataclass(frozen=True)
@@ -69,7 +56,7 @@ class VerificationSummary:
     status: VerificationStatus
     verified: bool
     confidence: float
-    warning: str | None
+    warning: LocalizedText | None  # shown in the student's language
 
 
 def summarize(results: Sequence[VerificationResult]) -> VerificationSummary:
@@ -148,7 +135,7 @@ class TutorService:
             verification_status=summary.status,
             topic=context.topic,
             unit=context.unit_title,
-            warning=summary.warning,
+            warning=localize_optional(summary.warning, request.language),
         )
 
     async def _verify(self, checks: Sequence[MathCheck]) -> VerificationSummary:

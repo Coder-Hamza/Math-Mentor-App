@@ -47,7 +47,7 @@ def random_questions(
     description=(
         "Graded with SymPy and string matching (no AI call). Returns the correct answer and "
         "explanation, points (easy 10 / medium 20 / hard 30, +5 under 60 s; a question pays "
-        "points only the first time it is solved), the streak and an Urdu/English message."
+        "points only the first time it is solved), the streak and a message in the chosen language."
     ),
 )
 def submit_answer(

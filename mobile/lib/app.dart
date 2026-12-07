@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -6,7 +7,9 @@ import 'package:provider/single_child_widget.dart';
 import 'core/constants.dart';
 import 'core/routes.dart';
 import 'core/theme.dart';
+import 'l10n/app_text.dart';
 import 'providers/auth_provider.dart';
+import 'providers/language_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/units_provider.dart';
 import 'services/api_service.dart';
@@ -70,6 +73,7 @@ class _MathMentorAppState extends State<MathMentorApp> {
   );
   late final UnitsProvider _units = UnitsProvider(_api);
   late final ThemeProvider _theme = ThemeProvider(widget.storage);
+  late final LanguageProvider _language = LanguageProvider(widget.storage);
   final ThemeData _lightTheme = buildLightTheme();
   final ThemeData _darkTheme = buildDarkTheme();
   late final PracticeService _practice = PracticeService(_api);
@@ -104,6 +108,7 @@ class _MathMentorAppState extends State<MathMentorApp> {
       ..dispose();
     _units.dispose();
     _theme.dispose();
+    _language.dispose();
     super.dispose();
   }
 
@@ -119,9 +124,10 @@ class _MathMentorAppState extends State<MathMentorApp> {
         ChangeNotifierProvider<AuthProvider>.value(value: _auth),
         ChangeNotifierProvider<UnitsProvider>.value(value: _units),
         ChangeNotifierProvider<ThemeProvider>.value(value: _theme),
+        ChangeNotifierProvider<LanguageProvider>.value(value: _language),
       ],
       child: ListenableBuilder(
-        listenable: _theme,
+        listenable: Listenable.merge(<Listenable>[_theme, _language]),
         builder: (BuildContext context, _) => MaterialApp(
           title: AppStrings.appName,
           navigatorKey: _navigatorKey,
@@ -134,8 +140,14 @@ class _MathMentorAppState extends State<MathMentorApp> {
           home: widget.home,
           initialRoute: widget.home == null ? Routes.splash : null,
           onGenerateRoute: onGenerateRoute,
-          builder: (BuildContext context, Widget? child) =>
-              DismissKeyboard(child: child ?? const SizedBox.shrink()),
+          // Urdu switches Material texts and the layout to right-to-left.
+          locale: _language.language.locale,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ur')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (BuildContext context, Widget? child) => AppTextScope(
+            text: _language.text,
+            child: DismissKeyboard(child: child ?? const SizedBox.shrink()),
+          ),
         ),
       ),
     );

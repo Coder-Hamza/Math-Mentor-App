@@ -10,17 +10,6 @@ enum VerificationStatus {
   };
 }
 
-/// Language the tutor answers in (`language` field of POST /tutor/ask).
-enum TutorLanguage {
-  urduEnglish('urdu_english', 'Urdu + English'),
-  english('english', 'English');
-
-  const TutorLanguage(this.apiValue, this.label);
-
-  final String apiValue;
-  final String label;
-}
-
 class TutorResponse {
   const TutorResponse({
     required this.question,

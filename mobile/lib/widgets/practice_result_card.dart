@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../models/practice_result.dart';
 import 'glass_card.dart';
 import 'motion.dart';
@@ -15,6 +16,7 @@ class PracticeResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final AppText t = AppText.of(context);
     final GlassPalette p = context.palette;
     final bool correct = result.isCorrect;
     final Color color = correct ? p.success : p.error;
@@ -40,7 +42,7 @@ class PracticeResultCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    correct ? 'Sahi jawab!' : 'Ghalat jawab',
+                    correct ? t.rightAnswer : t.wrongAnswer,
                     style: text.titleLarge.weight(
                       FontWeight.w700,
                       color: color,
@@ -57,17 +59,14 @@ class PracticeResultCard extends StatelessWidget {
             ),
             if (result.streak >= 2) ...<Widget>[
               const SizedBox(height: 4),
-              Text('🔥 Streak: ${result.streak}', style: text.bodyMedium),
+              Text(t.streak(result.streak), style: text.bodyMedium),
             ],
             if (result.alreadySolved && correct) ...<Widget>[
               const SizedBox(height: 4),
-              Text(
-                'Yeh sawaal pehle hi solve ho chuka hai, is dafa points nahi.',
-                style: text.bodySmall,
-              ),
+              Text(t.alreadySolved, style: text.bodySmall),
             ],
             const Divider(height: 24),
-            Text('Sahi jawab', style: text.labelLarge),
+            Text(t.correctAnswerLabel, style: text.labelLarge),
             const SizedBox(height: 2),
             Text(
               result.correctAnswer,
@@ -75,7 +74,7 @@ class PracticeResultCard extends StatelessWidget {
               style: text.titleMedium.weight(FontWeight.w600, color: p.success),
             ),
             const SizedBox(height: 12),
-            Text('Explanation', style: text.labelLarge),
+            Text(t.explanation, style: text.labelLarge),
             const SizedBox(height: 2),
             Text(result.explanation, style: text.bodyMedium),
           ],
@@ -94,7 +93,7 @@ class PointsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassPill(
-      label: '+$points pts',
+      label: AppText.of(context).pointsPill(points),
       color: context.palette.secondary,
       icon: Icons.star_rounded,
       textKey: const ValueKey<String>('points-earned'),

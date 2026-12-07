@@ -1,7 +1,8 @@
 """Smart Question Solver: chapter + question (+ book answer) -> Gemini -> SymPy -> response.
 
 * Gemini returns structured JSON; ``render_solution`` turns it into the textbook text pattern
-  (Sawal / Diya hua / Poochha gaya / Hal / Qadam n / Jawab / Exam Tip).
+  (Sawal / Diya hua / Poochha gaya / Hal / Qadam n / Jawab / Exam Tip), and
+  ``render_exam_answer`` into the board-exam answer sheet write-up (``exam_answer``).
 * ``sympy_verified``: SymPy checks the claims Gemini lists (e.g. the answer substituted back
   into the equation), using the same rules as the tutor (``summarize``).
 * ``answer_verified``: True only when the student gave the book's answer AND our answer is
@@ -9,6 +10,10 @@
   understood), otherwise by close text similarity.
 * Time: Gemini gets ``solver - sympy`` seconds (40 s by default); SymPy work gets
   ``sympy_timeout_seconds``. The endpoint therefore finishes within ~45 s.
+
+* Chapter check: before solving, the light model says whether the question is maths and
+  belongs to the chosen chapter. A clear "no" raises ``QuestionNotInChapterError`` (422);
+  an unsure answer, an unreadable one, or any failure of the check lets the solve go on.
 
 Privacy: the service never receives the user — only what the student typed, scrubbed of
 contact details in ``GeminiService.solve_question``.
@@ -21,7 +26,8 @@ from dataclasses import dataclass
 from typing import Final
 
 from app.core.config import Settings, get_settings
-from app.schemas.ai_schemas import MathCheck, VerificationStatus
+from app.core.errors import QuestionNotInChapterError
+from app.schemas.ai_schemas import Language, MathCheck, VerificationStatus
 from app.schemas.solver_schemas import (
     GeminiSolverAnswer,
     SolverDifficulty,
@@ -29,38 +35,23 @@ from app.schemas.solver_schemas import (
     SolverResponse,
     SolverStep,
 )
-from app.services.ai.errors import AITimeoutError
+from app.services import messages
+from app.services.ai.chapter_check import unit_by_number, unit_for_chapter
+from app.services.ai.errors import AIServiceError, AITimeoutError
 from app.services.ai.gemini_service import GeminiService
-from app.services.ai.solver_prompts import render_solution
+from app.services.ai.solver_prompts import render_exam_answer, render_solution
 from app.services.mathematics.verifier import verify_identity
+from app.services.messages import LocalizedText, localize
 from app.services.practice.answer_matching import evaluate_text_answer
 from app.services.tutor.tutor_service import MAX_CHECKS, VerificationSummary, summarize
 
 logger = logging.getLogger(__name__)
 
-WARNING_BOOK_MISMATCH: Final = (
-    "Hamara jawab book ke jawab se match nahi karta. Book mein kabhi kabhi print ki "
-    "ghalti hoti hai — apne teacher se zaroor confirm karein. "
-    "(Our answer does not match the book's answer; please check with your teacher.)"
-)
-WARNING_SYMPY_FAILED: Final = (
-    "Math engine ko is hal mein ghalti ka shak hai. Steps dhyan se check karein. "
-    "(The math engine found a possible mistake; please check the steps carefully.)"
-)
-WARNING_UNSTRUCTURED: Final = (
-    "AI ka jawab sahi format mein nahi aaya, is liye seedha text dikhaya gaya hai aur "
-    "check nahi ho saka. Dobara solve kar ke dekhein. "
-    "(The answer was not in the expected format, so it is shown as plain text.)"
-)
-WARNING_CHECK_TIMEOUT: Final = (
-    "Math engine ko check karne mein bohat der lagi, is liye jawab verify nahi hua. "
-    "(Checking took too long, so the answer is not verified.)"
-)
-
-UNSTRUCTURED_TIP: Final = (
-    "Board exam mein har step likhein aur formula ka naam zaroor batayein — "
-    "steps ke bhi marks milte hain."
-)
+WARNING_BOOK_MISMATCH: Final = messages.SOLVER_BOOK_MISMATCH
+WARNING_SYMPY_FAILED: Final = messages.SOLVER_SYMPY_FAILED
+WARNING_UNSTRUCTURED: Final = messages.SOLVER_UNSTRUCTURED
+WARNING_CHECK_TIMEOUT: Final = messages.SOLVER_CHECK_TIMEOUT
+UNSTRUCTURED_TIP: Final = messages.SOLVER_UNSTRUCTURED_TIP
 
 
 @dataclass(frozen=True)
@@ -85,15 +76,15 @@ def _run_checks(answer: GeminiSolverAnswer, book_answer: str | None) -> _Checks:
     return _Checks(sympy=sympy, book_match=match)
 
 
-def _warning(checks: _Checks, book_answer: str | None) -> str | None:
-    parts: list[str] = []
+def _warning(checks: _Checks, book_answer: str | None, language: Language) -> str | None:
+    parts: list[LocalizedText] = []
     if book_answer and not checks.book_match:
         parts.append(WARNING_BOOK_MISMATCH)
     if checks.timed_out:
         parts.append(WARNING_CHECK_TIMEOUT)
     elif checks.sympy.status is VerificationStatus.FAILED:
         parts.append(WARNING_SYMPY_FAILED)
-    return " ".join(parts) or None
+    return " ".join(localize(part, language) for part in parts) or None
 
 
 class SolverService:
@@ -102,6 +93,8 @@ class SolverService:
         self._settings = settings or get_settings()
 
     async def solve_question(self, request: SolverRequest) -> SolverResponse:
+        if self._settings.solver_chapter_check:
+            await self.check_chapter(request.chapter_name, request.question)
         try:
             async with asyncio.timeout(self._settings.solver_gemini_budget_seconds):
                 result = await self._gemini.solve_question(
@@ -130,7 +123,7 @@ class SolverService:
         return SolverResponse(
             question=request.question,
             chapter=request.chapter_name,
-            solution=render_solution(answer),
+            solution=render_solution(answer, request.language),
             steps=[
                 SolverStep(
                     step_number=number,
@@ -150,8 +143,33 @@ class SolverService:
             sympy_verified=checks.sympy.verified,
             difficulty_level=answer.difficulty_level,
             pro_tip=answer.exam_tip,
-            warning=_warning(checks, request.book_answer),
+            exam_answer=render_exam_answer(answer, request.question),
+            warning=_warning(checks, request.book_answer, request.language),
         )
+
+    async def check_chapter(self, chapter: str, question: str) -> None:
+        """Raise ``QuestionNotInChapterError`` only for a clear mismatch; never fail otherwise."""
+        try:
+            async with asyncio.timeout(self._settings.solver_chapter_check_seconds):
+                result = await self._gemini.check_chapter(chapter=chapter, question=question)
+        except (AIServiceError, TimeoutError) as exc:
+            logger.warning("Chapter check skipped: %s", type(exc).__name__)
+            return
+        if result is None:
+            return
+        if not result.is_math:
+            logger.info("Solver question rejected: not mathematics")
+            raise QuestionNotInChapterError(is_math=False, suggested_unit=None)
+        chosen = unit_for_chapter(chapter)
+        best = unit_by_number(result.best_unit)
+        # A "no" counts only with a real, different unit to point to.
+        if not result.belongs_to_chapter and best is not None and best != chosen:
+            logger.info(
+                "Solver question rejected: chosen unit %s, belongs to unit %d",
+                chosen.number if chosen else "?",
+                best.number,
+            )
+            raise QuestionNotInChapterError(is_math=True, suggested_unit=best.number)
 
     async def _check(self, answer: GeminiSolverAnswer, book_answer: str | None) -> _Checks:
         try:
@@ -180,6 +198,7 @@ class SolverService:
             our_answer="",
             sympy_verified=False,
             difficulty_level=SolverDifficulty.MEDIUM,
-            pro_tip=UNSTRUCTURED_TIP,
-            warning=WARNING_UNSTRUCTURED,
+            pro_tip=localize(UNSTRUCTURED_TIP, request.language),
+            exam_answer="",
+            warning=localize(WARNING_UNSTRUCTURED, request.language),
         )

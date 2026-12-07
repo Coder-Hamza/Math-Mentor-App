@@ -1,0 +1,22 @@
+# Never upload secrets: production values are set in Vercel's Environment Variables.
+.env
+*.env
+!.env.example
+
+# Not needed at runtime (tests, tooling, local caches). Migrations and the seed are
+# run once from a PC against the hosted database (see docs/RELEASE.md).
+.venv/
+tests/
+alembic/
+alembic.ini
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local Vercel CLI files (OIDC token, project link)
+.env.*
+.vercel/

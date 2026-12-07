@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../l10n/app_language.dart';
+import '../../l10n/app_text.dart';
 import '../../models/topic.dart';
 import '../../models/tutor_response.dart';
 import '../../models/unit.dart';
+import '../../providers/language_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/storage_service.dart';
 import '../../core/theme.dart';
@@ -50,7 +53,6 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
   );
   final ScrollController _scroll = ScrollController();
   final List<TutorExchange> _exchanges = <TutorExchange>[];
-  TutorLanguage _language = TutorLanguage.urduEnglish;
   bool _keyboardOpen = false;
 
   bool get _busy => _exchanges.any((TutorExchange e) => e.loading);
@@ -91,23 +93,22 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _confirmLeave() async {
+    final AppText t = AppText.of(context);
     final bool? leave = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Sawaal bheja nahi gaya'),
-        content: const Text(
-          'Aap ka likha hua sawaal abhi send nahi hua. Wapas jaane se yeh mit jayega.',
-        ),
+        title: Text(t.unsentTitle),
+        content: Text(t.unsentBody),
         actions: <Widget>[
           TextButton(
             key: const ValueKey<String>('stay-button'),
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Yahin rahein'),
+            child: Text(t.stayHere),
           ),
           FilledButton(
             key: const ValueKey<String>('discard-button'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Chhor dein'),
+            child: Text(t.discard),
           ),
         ],
       ),
@@ -138,6 +139,8 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
 
   Future<void> _ask(TutorExchange exchange) async {
     final ApiService api = context.read<ApiService>();
+    // The app language at the time of asking (also used for retries).
+    final AppLanguage language = context.read<LanguageProvider>().language;
     setState(() {
       exchange
         ..loading = true
@@ -148,7 +151,7 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
       exchange.response = await api.askTutor(
         topicId: widget.topic.id,
         question: exchange.question,
-        language: _language,
+        language: language,
       );
     } on ApiException catch (e) {
       exchange.error = e;
@@ -187,12 +190,13 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildScaffold(TextTheme text) {
+    final AppText t = AppText.of(context);
     return GlassScaffold(
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           GradientText(
-            'AI Tutor',
+            t.aiTutor,
             style: text.titleLarge.weight(FontWeight.w700),
           ),
           Text(
@@ -202,30 +206,9 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
           ),
         ],
       ),
-      actions: <Widget>[
-        PopupMenuButton<TutorLanguage>(
-          key: const ValueKey<String>('language-menu'),
-          tooltip: 'Jawab ki zubaan (answer language)',
-          icon: const Icon(Icons.translate_rounded),
-          initialValue: _language,
-          onSelected: (TutorLanguage value) =>
-              setState(() => _language = value),
-          itemBuilder: (_) => <PopupMenuEntry<TutorLanguage>>[
-            for (final TutorLanguage language in TutorLanguage.values)
-              PopupMenuItem<TutorLanguage>(
-                value: language,
-                child: Text(language.label),
-              ),
-          ],
-        ),
-      ],
       body: Column(
         children: <Widget>[
-          _ContextBanner(
-            topic: widget.topic,
-            unit: widget.unit,
-            language: _language,
-          ),
+          _ContextBanner(topic: widget.topic, unit: widget.unit),
           Expanded(
             child: _exchanges.isEmpty
                 ? _EmptyState(
@@ -250,15 +233,10 @@ class _TutorScreenState extends State<TutorScreen> with WidgetsBindingObserver {
 }
 
 class _ContextBanner extends StatelessWidget {
-  const _ContextBanner({
-    required this.topic,
-    required this.unit,
-    required this.language,
-  });
+  const _ContextBanner({required this.topic, required this.unit});
 
   final Topic topic;
   final Unit unit;
-  final TutorLanguage language;
 
   @override
   Widget build(BuildContext context) {
@@ -269,7 +247,9 @@ class _ContextBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Text(
-        'Unit ${unit.unitNumber}: ${unit.title} › ${topic.title} · ${language.label}',
+        '${AppText.of(context).unitWithTitle(unit.unitNumber, unit.title)} › '
+        '${topic.title} · '
+        '${context.watch<LanguageProvider>().language.nativeName}',
         style: Theme.of(context).textTheme.bodySmall,
       ),
     );
@@ -284,9 +264,10 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppText t = AppText.of(context);
     final List<String> suggestions = <String>[
-      '${topic.title} ko example ke saath samjhayein',
-      '${topic.title} ka aik board exam jaisa sawal hal karein',
+      t.suggestExplain(topic.title),
+      t.suggestExam(topic.title),
     ];
     return ListView(
       padding: const EdgeInsets.all(24),
@@ -294,7 +275,7 @@ class _EmptyState extends StatelessWidget {
         Icon(Icons.smart_toy_rounded, size: 64, color: context.palette.accent),
         const SizedBox(height: 12),
         Text(
-          'Is topic ke bare mein koi bhi sawal poochein.\nJawab step-by-step milega.',
+          t.tutorEmpty,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
@@ -323,12 +304,12 @@ class _ExchangeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget answer;
     if (exchange.loading) {
-      answer = const GlassCard(
-        margin: EdgeInsets.fromLTRB(16, 6, 40, 6),
+      answer = GlassCard(
+        margin: const EdgeInsetsDirectional.fromSTEB(16, 6, 40, 6),
         padding: EdgeInsets.zero,
         child: LoadingWidget(
-          key: ValueKey<String>('tutor-loading'),
-          message: 'MathMentor soch raha hai... (10–20 seconds lag sakte hain)',
+          key: const ValueKey<String>('tutor-loading'),
+          message: AppText.of(context).tutorThinking,
         ),
       );
     } else if (exchange.error != null) {
@@ -374,7 +355,7 @@ class _QuestionBubble extends StatelessWidget {
             bottomRight: Radius.circular(4),
           ),
         ),
-        child: Text(text, style: const TextStyle(color: Colors.white)),
+        child: Text(text, style: TextStyle(color: context.palette.onAccent)),
       ),
     );
   }
@@ -412,8 +393,8 @@ class _InputBar extends StatelessWidget {
                   maxLength: ApiConfig.maxQuestionLength,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => onSend(),
-                  decoration: const InputDecoration(
-                    hintText: AppStrings.askHint,
+                  decoration: InputDecoration(
+                    hintText: AppText.of(context).askHint,
                   ),
                 ),
               ),
@@ -440,8 +421,8 @@ class _InputBar extends StatelessWidget {
                     ),
                     child: IconButton(
                       key: const ValueKey<String>('send-button'),
-                      tooltip: 'Send',
-                      color: Colors.white,
+                      tooltip: AppText.of(context).send,
+                      color: p.onAccent,
                       disabledColor: p.textSecondary,
                       onPressed: canSend ? onSend : null,
                       icon: const Icon(Icons.send_rounded),

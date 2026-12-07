@@ -155,6 +155,14 @@ void main() {
         isFalse,
       );
       expect(
+        const ApiException(ApiErrorType.tooManyAttempts).isRetryable,
+        isFalse,
+      );
+      expect(
+        const ApiException(ApiErrorType.tooManyAttempts).userMessage,
+        startsWith('Bohat zyada ghalat password. 15 minute baad'),
+      );
+      expect(
         const ApiException(ApiErrorType.unauthorized).toString(),
         contains('unauthorized'),
       );
@@ -173,7 +181,7 @@ void main() {
       expect(Validators.requiredPassword('x'), isNull);
       expect(Validators.newPassword('short'), contains('8 characters'));
       expect(Validators.newPassword('x' * 129), contains('128'));
-      expect(Validators.newPassword('long-enough'), isNull);
+      expect(Validators.newPassword('long-enough-1'), isNull);
     });
 
     test('name', () {

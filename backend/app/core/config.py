@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # Comma-separated list. Browsers only — the native Android app does not send Origin.
     cors_origins: str = "http://localhost,http://10.0.2.2"
 
+    # Hosted Postgres (Neon, Vercel) hands out "postgres://" / "postgresql://" URLs; they
+    # are rewritten to the psycopg 3 driver SQLAlchemy uses here.
     database_url: str
     test_database_url: str | None = None
 
@@ -37,6 +39,29 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    # Login rate limiting: this many wrong passwords for one email within the window
+    # blocks that email until the oldest failure leaves the window.
+    login_max_failures: int = Field(default=5, gt=0)
+    login_failure_window_minutes: int = Field(default=15, gt=0)
+
+    # ---- Email codes (verification + password reset), sent with Gmail SMTP ----
+    # SMTP_USER is the Gmail address, SMTP_PASSWORD a Google "App Password" (needs
+    # 2-Step Verification). Without them, development/test log the email instead;
+    # production refuses to start a code flow (503 email_unavailable).
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = Field(default=465, gt=0)  # implicit TLS
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_timeout_seconds: float = Field(default=15, gt=0)
+    email_from_name: str = "MathMentor AI"
+    email_code_ttl_minutes: int = Field(default=10, gt=0)
+    email_code_max_attempts: int = Field(default=5, gt=0)
+    email_code_resend_seconds: int = Field(default=60, ge=0)
+    email_codes_per_hour: int = Field(default=5, gt=0)
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_user and self.smtp_password)
 
     # ---- Gemini (free tier) ----
     gemini_api_key: SecretStr | None = None
@@ -55,6 +80,9 @@ class Settings(BaseSettings):
 
     # Hard cap for POST /solver/solve: full textbook solutions take Gemini longer.
     solver_timeout_seconds: float = Field(default=45, gt=0)
+    # Before solving: does the question belong to the chosen chapter? (light model, fails open)
+    solver_chapter_check: bool = True
+    solver_chapter_check_seconds: float = Field(default=8, gt=0)
 
     @property
     def gemini_budget_seconds(self) -> float:
@@ -63,6 +91,16 @@ class Settings(BaseSettings):
     @property
     def solver_gemini_budget_seconds(self) -> float:
         return max(self.solver_timeout_seconds - self.sympy_timeout_seconds, 1.0)
+
+    @field_validator("database_url", "test_database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value.removeprefix(prefix)
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

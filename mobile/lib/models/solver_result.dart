@@ -40,6 +40,7 @@ class SolverResult {
     required this.sympyVerified,
     required this.difficulty,
     required this.proTip,
+    this.examAnswer = '',
     this.bookAnswer,
     this.warning,
   });
@@ -61,6 +62,7 @@ class SolverResult {
     sympyVerified: json['sympy_verified'] as bool,
     difficulty: Difficulty.fromApi(json['difficulty_level'] as String?),
     proTip: json['pro_tip'] as String,
+    examAnswer: (json['exam_answer'] as String?)?.trim() ?? '',
     warning: _nonEmpty(json['warning']),
   );
 
@@ -81,6 +83,9 @@ class SolverResult {
   final bool sympyVerified;
   final Difficulty difficulty;
   final String proTip;
+
+  /// The whole solution as written on a board exam answer sheet ('' if not available).
+  final String examAnswer;
   final String? warning;
 
   /// Gemini did not return the structured format: only [solution] text is available.

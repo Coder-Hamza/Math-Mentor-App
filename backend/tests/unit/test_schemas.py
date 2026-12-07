@@ -55,6 +55,7 @@ class TestUserSchemas:
             password_hash="scrypt$secret",
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
             is_active=True,
+            email_verified=True,
         )
         data = UserRead.model_validate(user).model_dump()
         assert "password_hash" not in data

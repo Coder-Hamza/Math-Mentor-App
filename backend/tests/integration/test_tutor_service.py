@@ -32,6 +32,8 @@ from tests.fakes import (
 
 pytestmark = pytest.mark.integration
 
+ROMAN = Language.URDU_ENGLISH  # the default request language
+
 
 @pytest.fixture
 def topic_id(db_session: Session) -> int:
@@ -83,7 +85,7 @@ async def test_wrong_math_is_flagged_not_hidden(db_session: Session, topic_id: i
     response = await _service(db_session, FakeGenerate(wrong)).ask(_request(topic_id))
     assert response.sympy_verified is False
     assert response.verification_status is VerificationStatus.FAILED
-    assert response.warning == WARNING_FAILED
+    assert response.warning == WARNING_FAILED[ROMAN]
     assert response.steps  # the student still gets the answer
 
 
@@ -95,7 +97,7 @@ async def test_no_checks_is_unverifiable_with_warning(db_session: Session, topic
         VerificationStatus.UNVERIFIABLE,
         False,
     )
-    assert response.warning == WARNING_UNVERIFIABLE
+    assert response.warning == WARNING_UNVERIFIABLE[ROMAN]
     assert response.verification_confidence == 0.0
 
 
@@ -126,7 +128,7 @@ async def test_plain_text_reply_still_answers(db_session: Session, topic_id: int
     assert response.explanation == "sin 2x = 2 sin x cos x, done."
     assert response.steps == []
     assert response.verification_status is VerificationStatus.UNVERIFIABLE
-    assert response.warning == WARNING_UNSTRUCTURED
+    assert response.warning == WARNING_UNSTRUCTURED[ROMAN]
 
 
 async def test_only_first_max_checks_are_verified(db_session: Session, topic_id: int) -> None:
@@ -164,7 +166,7 @@ async def test_verification_timeout_degrades_to_warning(
     service = _service(db_session, FakeGenerate(), sympy_timeout_seconds=0.05)
     response = await service.ask(_request(topic_id))
     assert response.verification_status is VerificationStatus.UNVERIFIABLE
-    assert response.warning == WARNING_VERIFY_TIMEOUT
+    assert response.warning == WARNING_VERIFY_TIMEOUT[ROMAN]
     assert response.explanation  # answer still delivered
 
 

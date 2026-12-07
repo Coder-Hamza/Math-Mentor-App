@@ -73,6 +73,7 @@ class GlassCard extends StatelessWidget {
           : InkWell(onTap: onTap, borderRadius: radius, child: padded),
     );
 
+    final Color fill = fillFor(p, tint: tint, opacity: opacity);
     final Widget surface = CustomPaint(
       foregroundPainter: _GradientBorderPainter(
         radius: borderRadius,
@@ -84,7 +85,13 @@ class GlassCard extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
-          color: fillFor(p, tint: tint, opacity: opacity),
+          // Frosted sheen: a touch of the edge highlight in the top-left corner.
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[Color.lerp(fill, p.glassBorder, 0.3)!, fill],
+            stops: const <double>[0, 0.6],
+          ),
         ),
         child: content,
       ),
@@ -305,8 +312,8 @@ class GradientButton extends StatelessWidget {
     final ButtonStyle style = FilledButton.styleFrom(
       backgroundColor: Colors.transparent,
       disabledBackgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      disabledForegroundColor: Colors.white70,
+      foregroundColor: p.onAccent,
+      disabledForegroundColor: p.onAccent.withValues(alpha: 0.7),
       shadowColor: Colors.transparent,
       minimumSize: Size.fromHeight(height),
       shape: RoundedRectangleBorder(borderRadius: radius),
@@ -367,8 +374,8 @@ class GradientCircle extends StatelessWidget {
         gradient: context.palette.accentGradient,
       ),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: context.palette.onAccent,
           fontWeight: FontWeight.w700,
         ),
         child: child,

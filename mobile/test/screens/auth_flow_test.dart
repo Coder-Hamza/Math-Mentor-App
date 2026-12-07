@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mathmentor/screens/auth/login_screen.dart';
 import 'package:mathmentor/screens/auth/register_screen.dart';
+import 'package:mathmentor/screens/auth/verify_email_screen.dart';
 import 'package:mathmentor/screens/home/home_screen.dart';
 import 'package:mathmentor/services/storage_service.dart';
 
@@ -142,7 +143,11 @@ void main() {
       expect(storage.accessToken, 'fresh');
       expect(
         jsonDecode(backend.calls('POST', '/auth/login').single.body),
-        <String, Object?>{'email': 'sana@example.com', 'password': 'secret123'},
+        <String, Object?>{
+          'email': 'sana@example.com',
+          'password': 'secret123',
+          'language': 'urdu_english',
+        },
       );
       expect(find.text('Complex Numbers'), findsOneWidget);
     });
@@ -207,6 +212,7 @@ void main() {
 
   group('Register screen', () {
     Future<void> openRegister(WidgetTester tester, FakeBackend backend) async {
+      usePhoneScreen(tester);
       await pumpApp(tester, backend);
       await tester.tap(find.text('Account nahi hai? Register karein'));
       await tester.pumpAndSettle();
@@ -216,6 +222,9 @@ void main() {
     final Finder email = find.byKey(const ValueKey<String>('register-email'));
     final Finder password = find.byKey(
       const ValueKey<String>('register-password'),
+    );
+    final Finder confirm = find.byKey(
+      const ValueKey<String>('register-confirm'),
     );
     final Finder button = find.byKey(const ValueKey<String>('register-button'));
 
@@ -237,29 +246,86 @@ void main() {
       expect(backend.requests, isEmpty);
     });
 
-    testWidgets('register -> auto login -> home', (WidgetTester tester) async {
+    testWidgets('register -> email code -> home', (WidgetTester tester) async {
       final FakeBackend backend = FakeBackend()
         ..withSyllabus()
-        ..on('POST', '/auth/register', userJson, status: 201)
-        ..on('POST', '/auth/login', tokensJson('new-user'));
+        ..on('POST', '/auth/register', <String, Object?>{
+          'email': 'sana@example.com',
+          'verification_required': true,
+          'resend_after_seconds': 60,
+        }, status: 201)
+        ..on('POST', '/auth/verify-email', tokensJson('new-user'));
       await openRegister(tester, backend);
-      await tester.enterText(name, 'Sana Ahmed');
+      await tester.enterText(name, '  Sana   Ahmed ');
       await tester.enterText(email, 'sana@example.com');
       await tester.enterText(password, 'secret123');
+      await tester.enterText(confirm, 'secret123');
       await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      // No tokens yet: the code screen opens.
+      expect(find.byType(VerifyEmailScreen), findsOneWidget);
+      expect(
+        find.textContaining('sana@example.com par 6-digit'),
+        findsOneWidget,
+      );
+      expect(
+        jsonDecode(backend.calls('POST', '/auth/register').single.body),
+        <String, Object?>{
+          'name': 'Sana Ahmed',
+          'email': 'sana@example.com',
+          'password': 'secret123',
+          'language': 'urdu_english',
+        },
+      );
+
+      // Typing all 6 digits verifies straight away.
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('verify-code')),
+        '123456',
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(
-        backend.requests
-            .map((http.Request r) => '${r.method} ${r.url.path}')
-            .take(3),
-        <String>[
-          'POST /api/v1/auth/register',
-          'POST /api/v1/auth/login',
-          'GET /api/v1/auth/me',
-        ],
+        jsonDecode(backend.calls('POST', '/auth/verify-email').single.body),
+        <String, Object?>{'email': 'sana@example.com', 'code': '123456'},
       );
+    });
+
+    testWidgets('checks name, password rules and the confirmation', (
+      WidgetTester tester,
+    ) async {
+      final FakeBackend backend = FakeBackend();
+      await openRegister(tester, backend);
+      await tester.enterText(name, 'Sana123');
+      await tester.enterText(email, 'hamza@gmail');
+      await tester.enterText(password, 'onlyletters');
+      await tester.enterText(confirm, 'different1');
+      await tester.tap(button);
+      await tester.pump();
+      expect(find.text(roman.nameInvalid), findsOneWidget);
+      expect(find.text(roman.emailInvalid), findsOneWidget);
+      expect(find.text(roman.passwordNeedsLetterAndDigit), findsOneWidget);
+      expect(find.text(roman.passwordsDoNotMatch), findsOneWidget);
+      expect(backend.requests, isEmpty);
+    });
+
+    testWidgets('the password checklist ticks rules as they are met', (
+      WidgetTester tester,
+    ) async {
+      await openRegister(tester, FakeBackend());
+      Finder ticked() => find.descendant(
+        of: find.byKey(const ValueKey<String>('password-checklist')),
+        matching: find.byIcon(Icons.check_circle_rounded),
+      );
+      expect(ticked(), findsNothing);
+      await tester.enterText(password, 'abc');
+      await tester.pumpAndSettle();
+      expect(ticked(), findsOneWidget);
+      await tester.enterText(password, 'abcdefg1');
+      await tester.pumpAndSettle();
+      expect(ticked(), findsNWidgets(3));
     });
 
     testWidgets('email already registered', (WidgetTester tester) async {
@@ -269,6 +335,7 @@ void main() {
       await tester.enterText(name, 'Sana');
       await tester.enterText(email, 'sana@example.com');
       await tester.enterText(password, 'secret123');
+      await tester.enterText(confirm, 'secret123');
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.textContaining('Email already registered'), findsOneWidget);
@@ -294,8 +361,7 @@ void main() {
       );
       await storage.addRecentQuestion(11, 'private');
 
-      await tester.tap(find.byKey(const ValueKey<String>('logout-button')));
-      await tester.pumpAndSettle();
+      await tapLogout(tester);
       expect(find.text('Logout karein?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Logout'));
       await tester.pumpAndSettle();
@@ -310,8 +376,7 @@ void main() {
     ) async {
       final FakeBackend backend = FakeBackend()..withSyllabus();
       await pumpApp(tester, backend, prefs: loggedIn);
-      await tester.tap(find.byKey(const ValueKey<String>('logout-button')));
-      await tester.pumpAndSettle();
+      await tapLogout(tester);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(HomeScreen), findsOneWidget);

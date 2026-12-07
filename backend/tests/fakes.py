@@ -124,6 +124,18 @@ GOOD_SOLUTION: dict[str, Any] = {
     "final_answer": "x = 2, x = 3",
     "difficulty_level": "easy",
     "exam_tip": "Jawab ko wapas equation mein rakh kar zaroor check karein.",
+    "exam_solution": [
+        "Given: x^2 - 5x + 6 = 0",
+        "To find: the values of x",
+        "Solution:",
+        "x^2 - 5x + 6 = 0",
+        "x^2 - 2x - 3x + 6 = 0",
+        "x(x - 2) - 3(x - 2) = 0",
+        "(x - 2)(x - 3) = 0",
+        "Either x - 2 = 0 or x - 3 = 0",
+        "=> x = 2 or x = 3",
+        "Ans: x = 2, x = 3",
+    ],
     "checks": [
         {"lhs": "2**2 - 5*2 + 6", "rhs": "0"},
         {"lhs": "3**2 - 5*3 + 6", "rhs": "0"},

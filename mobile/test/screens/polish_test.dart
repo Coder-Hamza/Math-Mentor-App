@@ -299,9 +299,7 @@ void main() {
       expect(service.cachedSummary, isNotNull);
       expect(service.cachedWeakTopics, isNotEmpty);
 
-      await tapTab(tester, 'Units');
-      await tester.tap(find.byKey(const ValueKey<String>('logout-button')));
-      await tester.pumpAndSettle();
+      await tapLogout(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Logout'));
       await tester.pumpAndSettle();
 

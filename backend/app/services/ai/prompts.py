@@ -45,6 +45,12 @@ _LANGUAGE_INSTRUCTIONS: Final = {
         "mathematical terms, symbols and formulas in English."
     ),
     Language.ENGLISH: "Write the explanation and steps in simple, clear English.",
+    Language.URDU: (
+        "Write the explanation and steps in simple Urdu, in Urdu script (not Roman Urdu). "
+        "Keep every mathematical expression, symbol, variable and formula in standard "
+        "notation with English letters and Western digits (e.g. x^2 + 5x + 6 = 0), and "
+        "formula names may stay in English. Do not translate anything inside checks."
+    ),
 }
 
 

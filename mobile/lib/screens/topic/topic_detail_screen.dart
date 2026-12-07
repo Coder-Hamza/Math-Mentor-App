@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/routes.dart';
+import '../../l10n/app_text.dart';
 import '../../models/formula.dart';
 import '../../models/topic.dart';
 import '../../models/unit.dart';
@@ -57,6 +58,7 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     final List<String> recent = context.read<StorageService>().recentQuestions(
       widget.topic.id,
     );
+    final AppText t = AppText.of(context);
 
     return GlassScaffold(
       title: widget.topic.title,
@@ -70,16 +72,13 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
               key: const ValueKey<String>('ask-ai-button'),
               onPressed: _openTutor,
               icon: const Icon(Icons.smart_toy_rounded),
-              child: const Text('Ask AI Tutor'),
+              child: Text(t.askAiTutor),
             ),
           ),
-          const SectionHeader('Formulas', icon: Icons.functions_rounded),
+          SectionHeader(t.formulas, icon: Icons.functions_rounded),
           ..._formulaSection(formulas, provider),
           if (recent.isNotEmpty) ...<Widget>[
-            const SectionHeader(
-              'Recent questions',
-              icon: Icons.history_rounded,
-            ),
+            SectionHeader(t.recentQuestions, icon: Icons.history_rounded),
             GlassCard(
               key: const ValueKey<String>('recent-questions'),
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -123,10 +122,10 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       return const <Widget>[LoadingWidget(size: 32)];
     }
     if (state.data!.isEmpty) {
-      return const <Widget>[
+      return <Widget>[
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text('Is topic ke liye formulas abhi nahi hain.'),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text(AppText.of(context).noFormulas),
         ),
       ];
     }
@@ -156,7 +155,7 @@ class _TopicHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'Unit ${unit.unitNumber} · ${unit.title}',
+            '${AppText.of(context).unitLabel(unit.unitNumber)} · ${unit.title}',
             style: text.bodySmall,
           ),
           const SizedBox(height: 4),

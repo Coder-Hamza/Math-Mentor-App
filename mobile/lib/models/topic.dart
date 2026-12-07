@@ -1,11 +1,8 @@
+/// Shown with `AppText.difficulty` in the app language.
 enum Difficulty {
-  easy('Easy'),
-  medium('Medium'),
-  hard('Hard');
-
-  const Difficulty(this.label);
-
-  final String label;
+  easy,
+  medium,
+  hard;
 
   static Difficulty fromApi(String? value) => switch (value) {
     'easy' => Difficulty.easy,

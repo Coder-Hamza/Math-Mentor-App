@@ -1,5 +1,6 @@
 """POST /api/v1/solver/solve — success, book-answer checks, auth, validation, AI failures."""
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -7,10 +8,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.routes.solver import get_solver_service
 from app.schemas.solver_schemas import SolverResponse
 from app.services.ai.gemini_service import get_gemini_service
+from app.services.tutor.solver_service import SolverService
 from tests.api.conftest import assert_error
-from tests.fakes import FakeGenerate, api_error, make_gemini, solution_json
+from tests.fakes import FakeGenerate, api_error, make_gemini, make_settings, solution_json
 
 pytestmark = pytest.mark.integration
 
@@ -22,9 +25,15 @@ def use_gemini(app: FastAPI) -> Callable[..., FakeGenerate]:
     """Install a fake Gemini transport (the full real pipeline runs, minus the network)."""
 
     def install(*outcomes: object, **settings: Any) -> FakeGenerate:
+        # The chapter check is off unless a test turns it on (solver_chapter_check=True).
+        settings = {"gemini_max_retries": 0, "solver_chapter_check": False} | settings
         fake = FakeGenerate(*outcomes)
-        service = make_gemini(fake, **({"gemini_max_retries": 0} | settings))
+        service = make_gemini(fake, **settings)
         app.dependency_overrides[get_gemini_service] = lambda: service
+        if not settings["solver_chapter_check"]:
+            app.dependency_overrides[get_solver_service] = lambda: SolverService(
+                service, make_settings(**settings)
+            )
         return fake
 
     return install
@@ -61,6 +70,8 @@ def test_solve_returns_full_solution(
     assert "Jawab: x = 2, x = 3" in body["solution"]
     assert body["pro_tip"]
     assert body["difficulty_level"] == "easy"
+    assert body["exam_answer"].startswith("Q. Solve x^2 - 5x + 6 = 0\n\nGiven:")
+    assert body["exam_answer"].endswith("Ans: x = 2, x = 3")
 
 
 def test_matching_book_answer_sets_answer_verified(
@@ -170,3 +181,79 @@ def test_no_personal_data_reaches_gemini(
     sent = fake.sent_text()
     assert "me@example.com" not in sent
     assert "student@example.com" not in sent  # the logged-in user is never sent
+
+
+@pytest.mark.parametrize(
+    ("language", "first_line", "warning_start"),
+    [
+        ("english", "Question: ", "Our answer does not match"),
+        ("urdu", "سوال: ", "ہمارا جواب"),
+        ("urdu_english", "Sawal: ", "Hamara jawab"),
+    ],
+)
+def test_solution_and_warning_follow_the_language(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    use_gemini: Callable[..., FakeGenerate],
+    language: str,
+    first_line: str,
+    warning_start: str,
+) -> None:
+    use_gemini(solution_json())
+    body = _solve(client, auth_headers, language=language, book_answer="x = 9").json()
+    assert body["solution"].startswith(first_line)
+    assert body["warning"].startswith(warning_start)
+    assert body["exam_answer"].startswith("Q. ")  # answer sheets stay in English
+
+
+# ------------------------------------------------------------------ chapter check
+
+
+def _check(is_math: bool = True, belongs: bool = True, best: int | None = None) -> str:
+    return json.dumps({"is_math": is_math, "belongs_to_chapter": belongs, "best_unit": best})
+
+
+def test_question_from_another_chapter_is_rejected_before_solving(
+    client: TestClient, auth_headers: dict[str, str], use_gemini: Callable[..., FakeGenerate]
+) -> None:
+    fake = use_gemini(_check(belongs=False, best=3), solver_chapter_check=True)
+    response = _solve(
+        client,
+        auth_headers,
+        chapter_name="Complex Numbers",
+        question="Find the dot product of 2i + 3j and i - j",
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert_error(body, "question_not_in_chapter")
+    assert body["error"]["details"] == [{"is_math": True, "suggested_unit": 3}]
+    assert len(fake.calls) == 1  # no solve was spent
+    assert fake.calls[0]["model"] == "gemini-3.1-flash-lite"  # the light model checks
+    assert "Chosen unit: Unit 1: Complex Numbers" in fake.calls[0]["contents"]
+
+
+def test_non_maths_question_is_rejected(
+    client: TestClient, auth_headers: dict[str, str], use_gemini: Callable[..., FakeGenerate]
+) -> None:
+    use_gemini(_check(is_math=False), solver_chapter_check=True)
+    response = _solve(client, auth_headers, question="Who was the first Mughal emperor?")
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [{"is_math": False, "suggested_unit": None}]
+
+
+def test_matching_chapter_goes_on_to_solve(
+    client: TestClient, auth_headers: dict[str, str], use_gemini: Callable[..., FakeGenerate]
+) -> None:
+    fake = use_gemini(_check(best=1), solution_json(), solver_chapter_check=True)
+    response = _solve(client, auth_headers, chapter_name="Complex Numbers")
+    assert response.status_code == 200
+    assert len(fake.calls) == 2
+    assert fake.calls[1]["model"] == "gemini-3.5-flash"  # the solve uses the primary
+
+
+def test_a_failed_check_never_blocks_the_solve(
+    client: TestClient, auth_headers: dict[str, str], use_gemini: Callable[..., FakeGenerate]
+) -> None:
+    use_gemini(api_error(500), solution_json(), solver_chapter_check=True)
+    response = _solve(client, auth_headers)
+    assert response.status_code == 200

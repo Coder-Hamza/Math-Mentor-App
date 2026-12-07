@@ -1,6 +1,6 @@
 import '../core/constants.dart';
+import '../l10n/app_language.dart';
 import '../models/solver_result.dart';
-import '../models/tutor_response.dart';
 import 'api_service.dart';
 
 /// Smart Question Solver: chapter + question (+ the book's answer) -> full solution.
@@ -13,7 +13,7 @@ class SolverService {
     required String chapter,
     required String question,
     String? bookAnswer,
-    TutorLanguage language = TutorLanguage.urduEnglish,
+    AppLanguage language = AppLanguage.fallback,
   }) async {
     final String book = (bookAnswer ?? '').trim();
     final Object? json = await _api.post('/solver/solve', <String, Object?>{

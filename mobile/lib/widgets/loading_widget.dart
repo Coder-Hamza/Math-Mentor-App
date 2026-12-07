@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 
 /// Loading indicator: a glass pill with an accent gradient sweeping across it,
 /// plus an optional message. With reduced motion the gradient stands still.
@@ -83,7 +84,7 @@ class _ShimmerBarState extends State<ShimmerBar>
   Widget build(BuildContext context) {
     final GlassPalette p = context.palette;
     return Semantics(
-      label: 'Loading',
+      label: AppText.of(context).loading,
       child: SizedBox(
         width: widget.width,
         height: widget.height,

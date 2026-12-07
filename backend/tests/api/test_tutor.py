@@ -13,7 +13,7 @@ from app.database.seed import SyllabusData
 from app.repositories import TopicRepository, UnitRepository
 from app.schemas.ai_schemas import TutorRequest, TutorResponse, VerificationStatus
 from app.services.ai.gemini_service import get_gemini_service
-from tests.api.conftest import assert_error
+from tests.api.conftest import FakeEmailSender, assert_error
 from tests.fakes import FakeGenerate, answer_json, api_error, make_gemini
 
 pytestmark = pytest.mark.integration
@@ -82,7 +82,7 @@ def test_wrong_math_returns_200_with_warning(
     body = _ask(client, auth_headers, topic_id).json()
     assert body["verification_status"] == "failed"
     assert body["sympy_verified"] is False
-    assert "possible mistake" in body["warning"]
+    assert "ghalti ka shak" in body["warning"]
 
 
 def test_non_json_gemini_reply_returns_200(
@@ -252,10 +252,15 @@ def test_gemini_not_configured_is_503(
 
 
 def test_no_student_personal_data_reaches_gemini(
-    client: TestClient, topic_id: int, use_gemini: Callable[..., FakeGenerate]
+    client: TestClient,
+    topic_id: int,
+    use_gemini: Callable[..., FakeGenerate],
+    outbox: FakeEmailSender,
 ) -> None:
     name, email, password = "Zainab Qureshi Unique", "zainab.private@example.com", "pw-123456789"
     client.post("/api/v1/auth/register", json={"email": email, "name": name, "password": password})
+    code = outbox.last.code
+    client.post("/api/v1/auth/verify-email", json={"email": email, "code": code})
     login = client.post("/api/v1/auth/login", json={"email": email, "password": password}).json()
     headers = {"Authorization": f"Bearer {login['access_token']}"}
     me = client.get("/api/v1/auth/me", headers=headers).json()
@@ -271,3 +276,26 @@ def test_no_student_personal_data_reaches_gemini(
     assert login["access_token"] not in sent
     assert f"user {me['id']}" not in sent.lower()
     assert "Solve x^2 - 4 = 0" in sent  # the maths itself is still sent
+
+
+def test_urdu_language_option_localizes_the_warning(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    topic_id: int,
+    use_gemini: Callable[..., FakeGenerate],
+) -> None:
+    fake = use_gemini(answer_json(checks=[{"lhs": "cos(2*x)", "rhs": "2*cos(x)"}]))
+    body = _ask(client, auth_headers, topic_id, language="urdu").json()
+    assert "in Urdu script (not Roman Urdu)" in fake.calls[0]["contents"]
+    assert body["warning"].startswith("میتھ انجن")
+
+
+def test_english_warning(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    topic_id: int,
+    use_gemini: Callable[..., FakeGenerate],
+) -> None:
+    use_gemini(answer_json(checks=[{"lhs": "cos(2*x)", "rhs": "2*cos(x)"}]))
+    body = _ask(client, auth_headers, topic_id, language="english").json()
+    assert "possible mistake" in body["warning"]

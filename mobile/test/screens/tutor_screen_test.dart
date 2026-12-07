@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mathmentor/core/constants.dart';
 import 'package:mathmentor/core/theme.dart';
 import 'package:mathmentor/models/topic.dart';
 import 'package:mathmentor/models/unit.dart';
@@ -55,7 +54,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text(AppStrings.askHint), findsOneWidget);
+    expect(find.text(roman.askHint), findsOneWidget);
     expect(find.textContaining('koi bhi sawal poochein'), findsOneWidget);
   });
 
@@ -270,18 +269,20 @@ void main() {
     expect(find.text('Internet connection check karein.'), findsOneWidget);
   });
 
-  testWidgets('language menu switches the requested language', (
+  testWidgets('asks in the app language (set in Settings)', (
     WidgetTester tester,
   ) async {
     final FakeBackend backend = FakeBackend()
       ..on('POST', '/tutor/ask', tutorJson());
-    await openTutor(tester, backend);
-
-    await tester.tap(find.byKey(const ValueKey<String>('language-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('English').last);
-    await tester.pumpAndSettle();
+    await pumpApp(
+      tester,
+      backend,
+      prefs: <String, Object>{...loggedIn, 'appLanguage': 'english'},
+      home: TutorScreen(topic: topic, unit: unit),
+    );
     expect(find.textContaining('· English'), findsOneWidget);
+    // Theme and language are changed in Settings, not in the tutor's app bar.
+    expect(find.byKey(const ValueKey<String>('language-menu')), findsNothing);
 
     await ask(tester, 'Q');
     await tester.pumpAndSettle();

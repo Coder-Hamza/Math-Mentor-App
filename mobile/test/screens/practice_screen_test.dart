@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mathmentor/core/constants.dart';
 import 'package:mathmentor/models/topic.dart';
 import 'package:mathmentor/screens/practice/practice_screen.dart';
 import 'package:mathmentor/widgets/practice_result_card.dart';
@@ -314,7 +313,7 @@ void main() {
     );
 
     backend.on('GET', '/practice/random', practiceQuestionsJson);
-    await tapAndSettle(tester, find.text(AppStrings.retry));
+    await tapAndSettle(tester, find.text(roman.retry));
     expect(find.text('Sawaal 1/3'), findsOneWidget);
   });
 
@@ -337,7 +336,7 @@ void main() {
     expect(tester.widget<McqOptionButton>(option(0)).selected, isTrue);
 
     backend.on('POST', '/practice/submit', practiceResultJson());
-    await tapAndSettle(tester, find.text(AppStrings.retry));
+    await tapAndSettle(tester, find.text(roman.retry));
     expect(resultCard, findsOneWidget);
     expect(find.text('Internet connection check karein.'), findsNothing);
   });

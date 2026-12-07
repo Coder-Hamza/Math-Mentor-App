@@ -4,11 +4,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.errors import TooManyLoginAttemptsError
 from app.core.tokens import TokenType, create_token, decode_token
 from app.models import User
 from app.repositories import UserRepository
 from app.schemas import UserUpdate
-from tests.api.conftest import EMAIL, PASSWORD, assert_error
+from tests.api.conftest import EMAIL, PASSWORD, FakeEmailSender, assert_error
 
 pytestmark = pytest.mark.integration
 
@@ -16,6 +17,7 @@ REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
 REFRESH = "/api/v1/auth/refresh"
 ME = "/api/v1/auth/me"
+VERIFY = "/api/v1/auth/verify-email"
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -26,20 +28,38 @@ def _bearer(token: str) -> dict[str, str]:
 
 
 class TestRegister:
-    def test_creates_user_and_hides_password(self, client: TestClient) -> None:
+    def test_creates_unverified_user_and_emails_a_code(
+        self, client: TestClient, db_session: Session, outbox: FakeEmailSender
+    ) -> None:
         response = client.post(
             REGISTER, json={"email": "New@Example.com", "name": "Sana", "password": PASSWORD}
         )
         assert response.status_code == 201
-        body = response.json()
-        assert body["email"] == "new@example.com"
-        assert body["name"] == "Sana"
-        assert body["is_active"] is True
-        assert set(body) == {"id", "email", "name", "created_at", "is_active"}
+        assert response.json() == {
+            "email": "new@example.com",
+            "verification_required": True,
+            "resend_after_seconds": 60,
+        }
         assert PASSWORD not in response.text
+        user = UserRepository(db_session).get_by_email("new@example.com")
+        assert user is not None
+        assert (user.name, user.email_verified) == ("Sana", False)
+        assert len(outbox.sent) == 1
+        assert outbox.last.to == "new@example.com"
+        assert outbox.last.code in outbox.last.subject
+        assert "Sana" in outbox.last.body
+        assert PASSWORD not in outbox.last.body
 
-    def test_registered_user_can_log_in(self, client: TestClient) -> None:
-        client.post(REGISTER, json={"email": "a@example.com", "name": "A", "password": PASSWORD})
+    def test_registered_user_can_log_in_after_verifying(
+        self, client: TestClient, outbox: FakeEmailSender
+    ) -> None:
+        client.post(REGISTER, json={"email": "a@example.com", "name": "Ali", "password": PASSWORD})
+        response = client.post(LOGIN, json={"email": "a@example.com", "password": PASSWORD})
+        assert response.status_code == 403
+        assert_error(response.json(), "email_not_verified")
+        verified = client.post(VERIFY, json={"email": "a@example.com", "code": outbox.sent[0].code})
+        assert verified.status_code == 200
+        assert decode_token(verified.json()["access_token"], TokenType.ACCESS) > 0
         response = client.post(LOGIN, json={"email": "a@example.com", "password": PASSWORD})
         assert response.status_code == 200
 
@@ -63,7 +83,7 @@ class TestRegister:
         "payload",
         [
             {"email": "not-an-email", "name": "A", "password": PASSWORD},
-            {"email": "a@example.com", "name": "A", "password": "short"},
+            {"email": "a@example.com", "name": "Ali", "password": "short7"},
             {"email": "a@example.com", "name": "", "password": PASSWORD},
             {"email": "a@example.com", "password": PASSWORD},
             {"email": "a@example.com", "name": "A", "password": PASSWORD, "role": "admin"},
@@ -126,6 +146,55 @@ class TestLogin:
         response = client.post(LOGIN, json={"email": EMAIL})
         assert response.status_code == 422
         assert_error(response.json(), "validation_error")
+
+
+class TestLoginRateLimit:
+    """5 wrong passwords for one email within 15 minutes block that email (429)."""
+
+    def _fail(self, client: TestClient, times: int, email: str = EMAIL) -> None:
+        for _ in range(times):
+            response = client.post(LOGIN, json={"email": email, "password": "wrong-password"})
+            assert response.status_code == 401
+
+    def test_sixth_try_is_blocked_even_with_the_right_password(
+        self, client: TestClient, user: User
+    ) -> None:
+        self._fail(client, 5)
+        response = client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD})
+        assert response.status_code == 429
+        assert_error(response.json(), "too_many_login_attempts")
+        retry_after = int(response.headers["retry-after"])
+        assert 14 * 60 < retry_after <= 15 * 60
+        assert "try again in 15 minute(s)" in response.json()["error"]["message"]
+
+    def test_block_ignores_email_case(self, client: TestClient, user: User) -> None:
+        self._fail(client, 5, EMAIL.upper())
+        response = client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD})
+        assert response.status_code == 429
+
+    def test_unknown_emails_are_limited_too(self, client: TestClient) -> None:
+        self._fail(client, 5, "nobody@example.com")
+        response = client.post(LOGIN, json={"email": "nobody@example.com", "password": "x"})
+        assert response.status_code == 429
+
+    def test_other_accounts_still_work(self, client: TestClient, user: User) -> None:
+        self._fail(client, 5, "someone-else@example.com")
+        response = client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD})
+        assert response.status_code == 200
+
+    def test_success_resets_the_count(self, client: TestClient, user: User) -> None:
+        self._fail(client, 4)
+        assert client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+        self._fail(client, 4)
+        assert client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(1, 1), (60, 1), (61, 2), (900, 15)])
+def test_too_many_attempts_message_rounds_minutes_up(seconds: int, minutes: int) -> None:
+    error = TooManyLoginAttemptsError(seconds)
+    assert error.status_code == 429
+    assert error.headers == {"Retry-After": str(seconds)}
+    assert f"try again in {minutes} minute(s)" in error.message
 
 
 # ------------------------------------------------------------------ refresh

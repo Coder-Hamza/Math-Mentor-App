@@ -121,7 +121,7 @@ void main() {
       expect(badgeColor('Hard'), GlassPalette.dark.error);
       expect(
         DifficultyBadge.colorFor(Difficulty.hard, GlassPalette.dark),
-        const Color(0xFFFF5252),
+        const Color(0xFFF87171),
       );
     });
 

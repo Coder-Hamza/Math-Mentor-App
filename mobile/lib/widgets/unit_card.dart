@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../models/unit.dart';
 import 'glass_card.dart';
 import 'motion.dart';
@@ -41,7 +42,7 @@ class UnitCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Unit ${unit.unitNumber}',
+                      AppText.of(context).unitLabel(unit.unitNumber),
                       style: text.labelMedium?.copyWith(color: p.secondary),
                     ),
                     Text(
@@ -50,7 +51,7 @@ class UnitCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     GlassPill(
-                      label: 'Page ${unit.pageNumber}',
+                      label: AppText.of(context).page(unit.pageNumber),
                       color: p.textSecondary,
                       icon: Icons.menu_book_rounded,
                     ),

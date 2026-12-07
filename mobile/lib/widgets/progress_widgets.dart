@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../models/progress.dart';
 import 'glass_card.dart';
 import 'motion.dart';
@@ -28,6 +29,7 @@ class StatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppText t = AppText.of(context);
     return Padding(
       key: const ValueKey<String>('stats-card'),
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -38,13 +40,13 @@ class StatsCard extends StatelessWidget {
               _Stat(
                 valueKey: const ValueKey<String>('stat-points'),
                 emoji: '🏆',
-                label: 'Points',
+                label: t.statPoints,
                 value: '${summary.totalPoints}',
               ),
               _Stat(
                 valueKey: const ValueKey<String>('stat-accuracy'),
                 emoji: '📊',
-                label: 'Accuracy',
+                label: t.statAccuracy,
                 value: '${formatPercent(summary.accuracyPercent)}%',
               ),
             ],
@@ -54,13 +56,13 @@ class StatsCard extends StatelessWidget {
               _Stat(
                 valueKey: const ValueKey<String>('stat-streak'),
                 emoji: '🔥',
-                label: 'Streak',
+                label: t.statStreak,
                 value: '${summary.currentStreak}',
               ),
               _Stat(
                 valueKey: const ValueKey<String>('stat-attempted'),
                 emoji: '📝',
-                label: 'Attempted',
+                label: t.statAttempted,
                 value: '${summary.totalAttempted}',
               ),
             ],
@@ -178,7 +180,8 @@ class UnitProgressRow extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Unit ${progress.unitNumber}: ${progress.unitTitle}',
+                  AppText.of(context)
+                      .unitWithTitle(progress.unitNumber, progress.unitTitle),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: text.bodyMedium.weight(FontWeight.w600),
@@ -194,7 +197,9 @@ class UnitProgressRow extends StatelessWidget {
           GradientProgressBar(value: percent / 100),
           const SizedBox(height: 4),
           Text(
-            '${progress.topicsAttempted}/${progress.topicsTotal} topics practised',
+            AppText.of(
+              context,
+            ).topicsPractised(progress.topicsAttempted, progress.topicsTotal),
             style: text.bodySmall,
           ),
         ],
@@ -217,6 +222,7 @@ class WeakTopicCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final AppText t = AppText.of(context);
     final GlassPalette p = context.palette;
     return Appear(
       child: GlassCard(
@@ -235,8 +241,9 @@ class WeakTopicCard extends StatelessWidget {
                     style: text.titleSmall.weight(FontWeight.w600),
                   ),
                   Text(
-                    'Unit ${topic.unitNumber} · ${formatPercent(topic.accuracyPercent)}% '
-                    '(${topic.correct}/${topic.attempts} sahi)',
+                    '${t.unitLabel(topic.unitNumber)} · '
+                    '${formatPercent(topic.accuracyPercent)}% '
+                    '(${t.percentCorrect(topic.correct, topic.attempts)})',
                     style: text.bodySmall?.copyWith(color: p.error),
                   ),
                 ],
@@ -248,10 +255,10 @@ class WeakTopicCard extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 40),
                   backgroundColor: p.error,
-                  foregroundColor: Colors.white,
+                  foregroundColor: p.onAccent,
                 ),
                 onPressed: onPractice,
-                child: const Text('Practice karein'),
+                child: Text(t.practiseNow),
               ),
             ),
           ],

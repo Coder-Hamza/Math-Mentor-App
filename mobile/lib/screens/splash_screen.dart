@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/routes.dart';
 import '../core/theme.dart';
+import '../l10n/app_text.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/gradient_background.dart';
@@ -75,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   const SizedBox(height: 24),
                   title,
                   Text(
-                    AppStrings.tagline,
+                    AppText.of(context).tagline,
                     style: text.bodyMedium?.copyWith(
                       color: context.palette.textSecondary,
                     ),
@@ -117,7 +118,7 @@ class AppLogo extends StatelessWidget {
       child: Icon(
         Icons.calculate_rounded,
         size: size * 0.6,
-        color: Colors.white,
+        color: context.palette.onAccent,
       ),
     );
   }
@@ -202,7 +203,7 @@ class _FloatingMathSymbolsState extends State<FloatingMathSymbols>
                           style: TextStyle(
                             fontSize: _layout[i].$3,
                             fontWeight: FontWeight.w300,
-                            color: (i.isEven ? p.accent : p.secondary)
+                            color: (i.isEven ? p.accent : p.textSecondary)
                                 .withValues(alpha: 0.22),
                           ),
                         ),

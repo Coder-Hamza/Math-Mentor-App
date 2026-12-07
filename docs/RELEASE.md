@@ -107,3 +107,28 @@ Android refuses to install a lower or equal versionCode over an existing install
 - [ ] Tested on a real phone: register, login, units, topic, tutor, practice, progress.
 - [ ] The backend runs with a real `SECRET_KEY` and `GEMINI_API_KEY`, and `.env` was never
       committed.
+
+## 7. Hosted backend (Vercel + Neon, free)
+
+The production backend runs on Vercel (Hobby plan) with a Neon Postgres database (Free
+plan) added through Vercel's Neon integration. Address:
+`https://mathmentor-ai-seven.vercel.app` (Swagger at `/docs`).
+
+- **Deploy a new version:** `cd backend` then `npx vercel deploy --prod`
+  (the folder is linked to the `mathmentor-ai` project; `.vercelignore` keeps `.env`,
+  tests and Alembic out of the upload).
+- **Secrets** live in Vercel → Project → Settings → Environment Variables:
+  `GEMINI_API_KEY`, `SECRET_KEY` (its own production value), `GEMINI_MODEL`,
+  `GEMINI_FALLBACK_MODEL`, `APP_ENV=production`, `LOG_LEVEL`; `DATABASE_URL` and
+  `DATABASE_URL_UNPOOLED` come from the Neon integration.
+- **Database migrations / seed** do not run on Vercel. After a new Alembic revision, run
+  them once from the PC with the production database URL:
+  `npx vercel env pull .env.production.local --environment=production`, then run
+  `uv run alembic upgrade head` and `uv run python -m app.database.seed` with
+  `DATABASE_URL` set to `DATABASE_URL_UNPOOLED` from that file, then DELETE the file.
+- **APK for the hosted backend:** `.\build-apk.cmd https://mathmentor-ai-seven.vercel.app`
+  → `MathMentor-AI.apk` (release build, HTTPS, works on mobile data / any Wi-Fi).
+- **Logs:** `npx vercel logs --deployment mathmentor-ai-seven.vercel.app`.
+- Limits (free): Hobby is for personal/non-commercial use; the Gemini free quota is shared
+  by all users; login is rate-limited (5 wrong passwords / 15 min per email).
+

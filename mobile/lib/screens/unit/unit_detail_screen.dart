@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/routes.dart';
+import '../../l10n/app_text.dart';
 import '../../models/topic.dart';
 import '../../models/unit.dart';
 import '../../providers/units_provider.dart';
@@ -35,15 +36,14 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
   Widget build(BuildContext context) {
     final UnitsProvider provider = context.watch<UnitsProvider>();
     final Loadable<List<Topic>> state = provider.topicsFor(widget.unit.id);
+    final AppText t = AppText.of(context);
     Future<void> reload() => provider.loadTopics(widget.unit.id, force: true);
 
     final List<Widget> content;
     if (!state.hasData && state.error != null) {
       content = <Widget>[ErrorView(error: state.error!, onRetry: reload)];
     } else if (!state.hasData) {
-      content = <Widget>[
-        const LoadingWidget(message: 'Topics load ho rahe hain...'),
-      ];
+      content = <Widget>[LoadingWidget(message: t.loadingTopics)];
     } else {
       content = <Widget>[
         if (state.error != null)
@@ -68,7 +68,7 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
     }
 
     return GlassScaffold(
-      title: 'Unit ${widget.unit.unitNumber}',
+      title: t.unitLabel(widget.unit.unitNumber),
       body: RefreshIndicator(
         onRefresh: reload,
         child: ListView(
@@ -101,7 +101,7 @@ class _UnitHeader extends StatelessWidget {
           GradientText(unit.title, style: text.headlineSmall),
           const SizedBox(height: 6),
           GlassPill(
-            label: 'Textbook page ${unit.pageNumber}',
+            label: AppText.of(context).textbookPage(unit.pageNumber),
             color: context.palette.secondary,
             icon: Icons.menu_book_rounded,
           ),

@@ -44,7 +44,8 @@ Dev DB:  mathmentor_db  (user: mathmentor)
 Test DB: mathmentor_test (user: mathmentor)
 Connection: postgresql+psycopg://mathmentor:***@localhost:5432/
 Alembic revisions: f7794967963c (initial schema) -> 379d357d50ab (practice answers
-  + attempts) — at head. After upgrading, re-run the seed to fill the answer key.
+  + attempts) -> 8fb3315cb533 (login_failures) -> c41e7a9d2b10 (email verification + codes).
+  Local dev DB at c41e7a9d2b10; Neon still at 8fb3315cb533 (upgrade needs user OK). After upgrading, re-run the seed to fill the answer key.
 
 ## Project Structure
 math-mentor-ai/
@@ -63,7 +64,7 @@ math-mentor-ai/
 │   │   ├── integration/ # 88 tests
 │   │   └── api/         # 144 tests
 │   └── alembic/
-├── mobile/test/         # 188 Flutter tests (99.0% line coverage)
+├── mobile/test/         # 287 Flutter tests (99.2% line coverage)
 ├── syllabus/
 │   ├── chapters/units.json        # 12 units
 │   ├── topics/topics.json         # 52 topics
@@ -268,8 +269,91 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 - Tests: backend 901 (unit 669, integration 88, api 144), 100% coverage; Flutter 188,
   99.0% line coverage. All 7 gates: PASS.
 
+### Feature — Board Exam Answer + Hosting on Vercel ✅ COMPLETE (2026-11-13)
+- Solver chapter is now a DROPDOWN of the 12 units (from UnitsProvider); "AI Tutor se
+  poochein" opens the chosen unit (matchUnit / unit picker removed).
+- Board Exam Answer: Gemini returns `exam_solution` (answer-sheet lines, English only);
+  server renders SolverResponse.exam_answer ("Q. ..." + lines; falls back to steps'
+  formulas/calculations + "Ans:"). Flutter ExamAnswerCard after the Exam Tip (bold
+  headings, Copy button). Unstructured answers -> exam_answer "".
+- Gemini fixes: keep a reference to genai.Client (GC closed its HTTP client -> retries
+  failed with "client has been closed" -> 500); fallback model ALSO on 503 after retries
+  and on timeout (user-approved 2026-11-13: non-last model gets 60% of the attempt time,
+  NON_LAST_MODEL_TIME_SHARE). Network errors: the SDK uses httpx2 (not httpx) — app code
+  catches httpx2.TransportError; httpx2 is a runtime dependency.
+- Login rate limiting: table login_failures (SHA-256 email key), migration 8fb3315cb533;
+  5 wrong passwords / 15 min per email -> 429 too_many_login_attempts + Retry-After;
+  success clears. App: ApiErrorType.tooManyAttempts.
+- config: postgres:// and postgresql:// URLs are rewritten to postgresql+psycopg://.
+- HOSTED: backend on Vercel (Hobby, free) https://mathmentor-ai-seven.vercel.app,
+  project mathmentor-ai, root = backend/ (vercel.json framework fastapi, .vercelignore
+  excludes .env/tests/alembic). DB: Neon (Free) via Vercel integration (mathmentor-db,
+  DATABASE_URL set by Vercel). Production SECRET_KEY is different from the local one.
+  Deploy: `cd backend; npx vercel deploy --prod`. Migrations/seed run from the PC against
+  DATABASE_URL_UNPOOLED (see docs/RELEASE.md §7). Live E2E 2026-11-13: all checks pass.
+- Scripts (project root): run-backend.cmd [wifi], run-app.cmd (USB phone),
+  build-apk.cmd [https://...] (with URL: release APK for the hosted backend; without:
+  profile APK for this PC over Wi-Fi — home router has AP isolation, so Wi-Fi mode fails).
+- Android SDK IS installed now (C:\Android\Sdk); phone V2109 tested over USB.
+- Tests: backend 934, 100% coverage; Flutter 193, 99.0% line coverage. All 7 gates: PASS.
+
+### Feature — Three app languages (English / Urdu RTL / Roman Urdu) ✅ COMPLETE (2026-12-07, awaiting approval)
+- Scope (user-decided): whole UI + AI answers. Urdu = Urdu script, RTL, maths stays standard
+  notation; Roman Urdu = old `urdu_english` mix (default). Exam answer + syllabus content stay English.
+- Backend: Language enum + `urdu`; app/services/messages.py holds every student-facing server
+  text in 3 languages (tutor/solver warnings, solution headings, encouragement); practice
+  submit accepts `language`. RUF001 ignored for messages.py + tests (Urdu letters).
+- Flutter: lib/l10n/app_language.dart (AppLanguage) + lib/l10n/app_text.dart (AppText `_t(en, ur,
+  roman)`, `AppText.of(context)` via AppTextScope in MaterialApp.builder; Roman Urdu fallback).
+  LanguageProvider (SharedPreferences `appLanguage`, survives logout). MaterialApp locale +
+  GlobalMaterialLocalizations (flutter_localizations SDK dep) => RTL for Urdu.
+  LanguageMenuButton (key 'language-menu') in every app bar next to the theme toggle.
+  NEW UI TEXT MUST GO INTO AppText (all three languages) — no string literals in screens.
+- Tests: backend 971, 100%; Flutter 211, 99.0%. All 7 gates: PASS.
+- MUST redeploy the Vercel backend before shipping a new APK (old server 422s on the new
+  `language` values/field).
+
+### Feature — Settings tab ✅ COMPLETE (2026-12-07, awaiting approval)
+- 5th bottom-nav tab (HomeScreen.settingsTab = 4): account card, dark-mode switch, language
+  (3 options), clear recent questions (StorageService.clearRecentQuestions), about
+  (AppStrings.version — keep in step with pubspec), logout (moved here from the Units app bar).
+- Theme toggle + language menu only on Login/Register (GlassScaffold showPreferenceButtons: true);
+  inside the app they are in Settings.
+- Tests: Flutter 217, 99.0% line coverage (test/screens/settings_test.dart; helpers openSettingsTab,
+  tapLogout); backend 971, 100% (unchanged). All 7 gates: PASS.
+
+### Feature — Email verification + validation + forgot password ✅ COMPLETE (2026-12-07, awaiting approval)
+- Migration c41e7a9d2b10: users.email_verified (old users = verified) + email_codes (HMAC hash only).
+- Register -> 6-digit code by email (no tokens) -> /auth/verify-email -> tokens. Login of an unverified
+  user emails a code + 403 email_not_verified. /auth/resend-verification, /auth/forgot-password (always
+  202), /auth/reset-password (-> tokens). 10 min TTL, 5 tries, 60 s resend, 5 codes/hour.
+- Email: Gmail SMTP with an App Password (SMTP_USER/SMTP_PASSWORD in .env + Vercel env, set by the user).
+  Dev without SMTP: the code is logged. Production without SMTP: 503 email_unavailable.
+- Validation (backend = phone): name letters of any script 2-100; password 8-128 + letter + digit, no
+  edge spaces; email <= 254. Flutter: confirm password, PasswordChecklist, VerifyEmailScreen,
+  ForgotPasswordScreen ("Password bhool gaye?" on Login).
+- Tests: backend 1036, 100%; Flutter 248, 99.1%. All 7 gates: PASS.
+
+### Feature — Solver chapter check ✅ COMPLETE (2026-12-07, awaiting approval)
+- Server: before solving, the light model (fallback first) checks is_math / belongs / best_unit
+  (app/services/ai/chapter_check.py). A clear mismatch gives 422 question_not_in_chapter with
+  details [{is_math, suggested_unit}]. Fail-open on errors or timeout (8 s).
+  SOLVER_CHAPTER_CHECK=false turns it off.
+- Phone: lib/core/chapter_guard.dart keyword check; a red forceErrorText on the question field
+  blocks submit. "Unit N select karein" switches the chapter. Solver timeout 65 s.
+- Tests: backend 1071, 100%; Flutter 286, 99.1%. All 7 gates: PASS.
+
+### UI — Graphite + Electric Cyan theme ✅ COMPLETE (2026-12-07, awaiting approval)
+- GlassPalette dark #0B0D10->#1C1F24, glass #FFFFFF12, accent #22D3EE->#0891B2.
+  Light #F2F3F5->#D9DCE1, glass white 55%, ink #0E1014, accent #0E7490 (AA)->#155E75.
+- New palette fields: onAccent (text on the gradient; NEVER hard-code Colors.white on accent)
+  and grid (static graph-paper background lines). Cyan + steel-grey orbs. Frosted sheen on GlassCard.
+- Contrast test (WCAG AA) guards both palettes. Flutter 287 tests, 99.2%.
+
 ## Current Phase
-### None — awaiting approval after the Smart Question Solver. Any further work needs explicit user approval.
+### None — batch done (auth/OTP, forgot password, solver chapter check, theme), all uncommitted.
+### Pending user OK: Neon migration c41e7a9d2b10, Vercel redeploy (+ SMTP_USER/SMTP_PASSWORD env),
+### commit. Further work needs user approval.
 
 ## Phase 2 Tasks (done)
 1. JWT authentication (login, register, token refresh)

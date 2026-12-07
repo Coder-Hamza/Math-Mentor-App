@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../core/constants.dart';
+import '../l10n/app_language.dart';
 import '../models/formula.dart';
 import '../models/topic.dart';
 import '../models/tutor_response.dart';
@@ -55,7 +56,7 @@ class ApiService {
   Future<TutorResponse> askTutor({
     required int topicId,
     required String question,
-    TutorLanguage language = TutorLanguage.urduEnglish,
+    AppLanguage language = AppLanguage.fallback,
   }) async {
     final Object? json = await post('/tutor/ask', <String, Object?>{
       'question': question,
@@ -195,6 +196,7 @@ class ApiService {
   static ApiException _errorFor(http.Response response) {
     String? code;
     String? message;
+    List<Map<String, dynamic>>? details;
     try {
       final Object? json = _decode(response);
       if (json is Map<String, dynamic> &&
@@ -203,6 +205,11 @@ class ApiService {
             json['error'] as Map<String, dynamic>;
         code = error['code'] as String?;
         message = error['message'] as String?;
+        if (error['details'] is List) {
+          details = (error['details'] as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .toList();
+        }
       }
     } on FormatException {
       // Not our JSON envelope (e.g. a proxy error page) — fall through.
@@ -210,9 +217,17 @@ class ApiService {
     final int status = response.statusCode;
     final ApiErrorType type = switch (status) {
       401 => ApiErrorType.invalidCredentials,
+      400 when code == 'invalid_code' => ApiErrorType.invalidCode,
+      403 when code == 'email_not_verified' => ApiErrorType.emailNotVerified,
       404 => ApiErrorType.notFound,
       409 => ApiErrorType.emailTaken,
+      422 when code == 'question_not_in_chapter' =>
+        ApiErrorType.questionNotInChapter,
       422 => ApiErrorType.validation,
+      429 when code == 'too_many_login_attempts' =>
+        ApiErrorType.tooManyAttempts,
+      429 when code == 'too_many_code_requests' => ApiErrorType.tooManyCodes,
+      503 when code == 'email_unavailable' => ApiErrorType.emailUnavailable,
       429 => ApiErrorType.aiBusy,
       504 => ApiErrorType.timeout,
       502 ||
@@ -226,6 +241,8 @@ class ApiService {
       statusCode: status,
       code: code,
       serverMessage: message,
+      retryAfterSeconds: int.tryParse(response.headers['retry-after'] ?? ''),
+      details: details,
     );
   }
 

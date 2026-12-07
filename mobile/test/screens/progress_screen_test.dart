@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mathmentor/core/constants.dart';
 import 'package:mathmentor/core/theme.dart';
 import 'package:mathmentor/screens/practice/practice_screen.dart';
 import 'package:mathmentor/screens/progress/progress_screen.dart';
@@ -136,7 +135,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text(AppStrings.noWeakTopics), findsOneWidget);
+    expect(find.text(roman.noWeakTopics), findsOneWidget);
     expect(
       find.text('Bohat acha! Koi kamzor topic nahi hai! 🌟'),
       findsOneWidget,
@@ -212,7 +211,7 @@ void main() {
     expect(find.byType(StatsCard), findsNothing);
 
     backend.on('GET', '/progress/', progressJson());
-    await tester.tap(find.text(AppStrings.retry));
+    await tester.tap(find.text(roman.retry));
     await tester.pumpAndSettle();
     expect(find.byType(StatsCard), findsOneWidget);
 

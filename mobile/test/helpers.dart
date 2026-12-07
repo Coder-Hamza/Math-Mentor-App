@@ -8,10 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mathmentor/app.dart';
+import 'package:mathmentor/l10n/app_language.dart';
+import 'package:mathmentor/l10n/app_text.dart';
 import 'package:mathmentor/services/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String testBaseUrl = 'http://test.local';
+
+/// The default app language's texts (Roman Urdu), for finding widgets by text.
+const AppText roman = AppText(AppLanguage.romanUrdu);
 const String api = '/api/v1';
 
 typedef Handler = Future<http.Response> Function(http.Request request);
@@ -30,6 +35,32 @@ http.Response errorResponse(
 ]) => jsonResponse(<String, Object?>{
   'error': <String, Object?>{'code': code, 'message': message, 'details': null},
 }, status);
+
+/// Tokens returned by verify-email / reset-password.
+Map<String, Object?> tokens() => <String, Object?>{
+  'access_token': 'verified-access',
+  'refresh_token': 'verified-refresh',
+  'token_type': 'bearer',
+  'expires_in': 3600,
+};
+
+/// 429 too_many_code_requests with a Retry-After header.
+http.Response tooManyCodes(int retryAfter) => http.Response.bytes(
+  utf8.encode(
+    jsonEncode(<String, Object?>{
+      'error': <String, Object?>{
+        'code': 'too_many_code_requests',
+        'message': 'wait',
+        'details': null,
+      },
+    }),
+  ),
+  429,
+  headers: <String, String>{
+    'content-type': 'application/json',
+    'retry-after': '$retryAfter',
+  },
+);
 
 /// In-memory stand-in for the FastAPI backend.
 class FakeBackend {
@@ -92,6 +123,35 @@ void usePhoneScreen(WidgetTester tester) {
     ..physicalSize = const Size(1236, 2745)
     ..devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+}
+
+/// Opens the Settings tab of the Home screen (where logout, theme and language are).
+Future<void> openSettingsTab(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byKey(const ValueKey<String>('bottom-nav')),
+      matching: find.byIcon(Icons.settings_rounded),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Settings -> Logout (the confirmation dialog is left open).
+Future<void> tapLogout(WidgetTester tester) async {
+  await openSettingsTab(tester);
+  final Finder button = find.byKey(const ValueKey<String>('logout-button'));
+  // The button is at the end of the (lazily built) settings list.
+  await tester.scrollUntilVisible(
+    button,
+    200,
+    scrollable: find.descendant(
+      of: find.byKey(const ValueKey<String>('settings-list')),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
 }
 
 /// Pumps the whole app (splash first, or [home] directly) against [backend].

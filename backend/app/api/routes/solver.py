@@ -32,10 +32,12 @@ def get_solver_service(
     description=(
         "The student gives the chapter name, the question and (optionally) the book's "
         "answer. Gemini solves it in the Pakistani textbook pattern (Sawal, Diya hua, "
-        "Poochha gaya, Hal with every Qadam, Jawab, Exam Tip) in Urdu/English. SymPy checks "
-        "the maths (`sympy_verified`); if a book answer is given, `answer_verified` says "
-        "whether our answer is equivalent to it. No personal data is sent to Gemini. "
-        "Max 45 s."
+        "Poochha gaya, Hal with every Qadam, Jawab, Exam Tip) in English, Urdu or Roman "
+        "Urdu. SymPy checks the maths (`sympy_verified`); if a book answer is given, "
+        "`answer_verified` says whether our answer is equivalent to it. No personal data "
+        "is sent to Gemini. First a quick check that the question is maths and belongs "
+        "to the chosen chapter (422 `question_not_in_chapter`, "
+        "`details[0].suggested_unit`). Max ~53 s."
     ),
 )
 async def solve(

@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 
 /// Thin wrapper over SharedPreferences: JWTs, per-topic recent questions and the
-/// theme preference.
+/// theme and language preferences.
 class StorageService {
   StorageService(this._prefs);
 
@@ -14,6 +14,7 @@ class StorageService {
   static const String _refreshKey = 'refresh_token';
   static const String _recentPrefix = 'recent_questions_';
   static const String _darkModeKey = 'isDarkMode';
+  static const String _languageKey = 'appLanguage';
   static const int maxRecentQuestions = 5;
 
   final SharedPreferences _prefs;
@@ -38,6 +39,13 @@ class StorageService {
 
   Future<void> saveDarkMode(bool value) => _prefs.setBool(_darkModeKey, value);
 
+  /// App language (`AppLanguage.apiValue`); null until the student first picks one.
+  /// Kept on logout, like the theme.
+  String? get appLanguage => _prefs.getString(_languageKey);
+
+  Future<void> saveAppLanguage(String value) =>
+      _prefs.setString(_languageKey, value);
+
   /// Most recent first, without duplicates.
   List<String> recentQuestions(int topicId) =>
       _prefs.getStringList('$_recentPrefix$topicId') ?? const <String>[];
@@ -57,6 +65,11 @@ class StorageService {
   /// On logout: remove tokens and question history (phones are often shared).
   Future<void> clearUserData() async {
     await clearTokens();
+    await clearRecentQuestions();
+  }
+
+  /// "Clear recent questions" in Settings: every topic's history.
+  Future<void> clearRecentQuestions() async {
     final Iterable<String> recentKeys = _prefs.getKeys().where(
       (String key) => key.startsWith(_recentPrefix),
     );

@@ -920,3 +920,270 @@ flutter analyze, and flutter test (188).
 ### Not verified
 - No live Gemini call has been made yet; Gemini is faked in every test, as always.
 - The first real solve should be checked on the phone, with a book answer and without.
+
+## 2026-11-13 — Chapter dropdown, Board Exam Answer, Gemini fixes, Vercel hosting
+
+### Done
+- Solver chapter dropdown (12 units); Board Exam Answer card (exam_solution -> exam_answer).
+- Bug: genai.Client was garbage-collected, closing its HTTP client; retries then failed
+  with "client has been closed" (500). Fixed by keeping the client referenced.
+- Bug: network errors from the SDK are httpx2 errors, but the code caught httpx ones
+  (and httpx was only a dev dependency, so the server could not even start on Vercel).
+- Fallback model also on 503 after retries and on timeout (gemini-3.5-flash was
+  overloaded/hanging during testing; fallback answered correctly).
+- Login rate limiting in the database (migration 8fb3315cb533).
+- Hosted: Vercel (backend) + Neon (Postgres), both free. Live E2E over the internet:
+  register, login, units, topics, practice, progress, solver (book answer matched, exam
+  answer present), tutor, rate limit — all pass. Release APK built for the hosted URL.
+- Gates: backend 934 tests, 100%; Flutter 193 tests, 99.0%.
+
+### Not verified
+- The release APK has not yet been opened on a phone using mobile data (the phone was
+  disconnected from the PC before that test).
+- Home Wi-Fi blocks phone <-> PC traffic (router AP isolation), so the local Wi-Fi APK
+  mode does not work on this network.
+
+
+## 2026-12-07 — Three app languages: English, Urdu (RTL), Roman Urdu
+
+### Decisions (user, 2026-12-07)
+- The language covers the whole app UI AND the AI answers.
+- English means English only. Urdu means Urdu script, right-to-left; maths stays in
+  standard notation. Roman Urdu is the existing "urdu_english" mix, which stays the default.
+- The Board Exam Answer stays English, because it is an answer-sheet write-up.
+- Syllabus content (unit, topic and formula titles, practice answer explanations) stays
+  English.
+
+### Backend
+- `Language` enum: + `urdu`. The tutor and solver prompts get an Urdu-script instruction
+  that keeps maths, final answers, exam_solution and checks in English notation.
+- New `app/services/messages.py`: every student-facing server text in 3 languages
+  (`LocalizedText`, `localize`):
+  - tutor warnings,
+  - solver warnings and tip,
+  - solution headings (Sawal / سوال / Question ...),
+  - practice encouragement.
+- Tutor `VerificationSummary.warning` is now a LocalizedText, resolved with the request
+  language.
+- `render_solution(answer, language)` uses the localized headings.
+- POST /practice/submit accepts `language` (default urdu_english).
+- Behaviour change: with the default language, tutor warnings are now Roman Urdu (they
+  were English). Solver warnings no longer append the English sentence in brackets.
+- Ruff: RUF001 is ignored for messages.py and the tests, because Urdu letters look like
+  Latin confusables.
+
+### Flutter
+- New `lib/l10n/app_language.dart` (AppLanguage: apiValue, nativeName, locale, isRtl).
+- New `lib/l10n/app_text.dart` (AppText: every UI text as `_t(en, ur, roman)`;
+  `AppText.of(context)` through AppTextScope, which falls back to Roman Urdu).
+- New LanguageProvider, saved in SharedPreferences under `appLanguage`; it survives logout.
+- MaterialApp gets `locale`, `supportedLocales` (en, ur) and
+  GlobalMaterialLocalizations, which makes Urdu RTL. New SDK dependency:
+  `flutter_localizations`.
+- LanguageMenuButton (key `language-menu`, items `language-<apiValue>`) sits in every app
+  bar, next to the theme toggle. It replaces the tutor-only menu (TutorLanguage was
+  removed).
+- Tutor, solver and practice send the app language.
+- AuthProvider stores the ApiException (`error`), not the text, so the message changes
+  language with the app.
+- Validators take an optional AppText.
+- `Difficulty` no longer has a label.
+- PracticeRouteArgs/PracticeScreen take `unitNumber` instead of `title`.
+- Maths stays left-to-right inside Urdu: the exam answer lines, step formula/calculation
+  boxes and the final answer use `TextDirection.ltr`.
+- Urdu glyphs come from the phone's system font; Poppins has no Arabic letters.
+
+### Quality gates
+All 7 PASS:
+- ruff format and ruff check,
+- mypy,
+- pytest (971), coverage (100%),
+- flutter analyze,
+- flutter test (211, 99.0% line coverage).
+
+### Not verified / to do
+- **The hosted backend (Vercel) must be redeployed before a new APK is used.** The old
+  server rejects `language: "urdu"`, and also any `language` field in /practice/submit,
+  which returns 422 (strict input).
+- The Urdu layout has not been seen on a real phone yet. The test renderer shows Urdu as
+  boxes.
+- No live Gemini call has been made in Urdu yet.
+
+## 2026-12-07 — Settings tab
+
+### Done (user-approved)
+- New 5th bottom-nav tab **Settings** (`lib/screens/settings/settings_screen.dart`),
+  `HomeScreen.settingsTab = 4`. It contains:
+  - an account card (initial, name, email; the email stays LTR in Urdu),
+  - Theme: a dark-mode switch (`settings-dark-mode`),
+  - Language: three options with a tick (`settings-language-<apiValue>`),
+  - Data: "Clear recent questions", with a confirmation
+    (`StorageService.clearRecentQuestions`); it keeps tokens and preferences,
+  - About: name, version (`AppStrings.version`, kept in step with pubspec) and an AI/SymPy
+    note,
+  - Logout (`logout-button`, confirmation `logout-confirm`). It moved here from the Units
+    app bar.
+- The theme toggle and language menu now show only on screens before login
+  (`GlassScaffold(showPreferenceButtons: true)` on Login/Register). Inside the app they
+  live in Settings.
+- Every Settings text is in AppText (all 3 languages).
+- Tests: new `test/screens/settings_test.dart`; theme, logout, navigation and tutor tests
+  updated. New helpers: `openSettingsTab` and `tapLogout`.
+
+### Quality gates
+- Backend: unchanged since the language feature (971 tests, 100% coverage).
+- Flutter: analyze is clean; 217 tests; 99.0% line coverage.
+
+## 2026-12-07 — Email verification, stricter validation, forgot password (batch parts 1-2)
+
+### Decisions (user, 2026-12-07)
+- A 6-digit email code on register. Login works only with a verified email.
+- Codes are sent through the user's own Gmail with an App Password (SMTP).
+- Forgot password works with a 6-digit code by email, then a new password set in the app.
+
+### Backend
+- Migration `c41e7a9d2b10` (after `8fb3315cb533`):
+  - adds `users.email_verified` (existing users are marked verified),
+  - adds the table `email_codes` (user_id, purpose, code_hash, attempts, used, expires_at, created_at).
+- Codes (`app/services/email/codes.py`):
+  - 6 digits from `secrets`; only an HMAC-SHA256 of them is stored (keyed with SECRET_KEY).
+  - A code is valid for 10 min and allows 5 tries.
+  - The next code needs a 60 s wait, with at most 5 codes per hour.
+  - A new code cancels the older ones.
+  - Every failure gives the same 400 `invalid_code` (wrong, expired or used code, or an unknown email).
+- Email sending (`app/services/email/sender.py`):
+  - `SmtpEmailSender` sends through Gmail SMTP_SSL on port 465.
+  - In development without SMTP, `LogEmailSender` writes the code to the log.
+  - In production without SMTP, sending fails with 503 `email_unavailable`.
+  - Logs never contain the address or the code.
+- Routes:
+  - `register`: returns 201 `{email, verification_required, resend_after_seconds}` and no tokens.
+  - `verify-email`: returns tokens.
+  - `resend-verification`: always 202.
+  - `forgot-password`: always 202 (it never says whether the email exists).
+  - `reset-password`: sets the password, verifies the email, clears the login throttle and returns tokens.
+  - `login` of an unverified user: emails a code, then returns 403 `email_not_verified`.
+- Registering again with an unverified email updates the name and password and sends a new code, so a typo'd or fake sign-up can't lock the real owner out. A verified email still gives 409.
+- Validation (`schemas/user.py`):
+  - Email: max 254 characters, lowercased.
+  - Name: 2-100 characters, letters of any script (Urdu included), with single spaces, dots, apostrophes or hyphens between them.
+  - Password: 8-128 characters, with a letter and a number, and no leading or trailing space.
+- New config keys (`.env.example`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_*`.
+- New error codes: `email_not_verified` 403, `invalid_code` 400, `too_many_code_requests` 429 (+Retry-After), `email_unavailable` 503.
+- Email texts are in 3 languages in `messages.py`.
+
+### Flutter
+- Validators now match the backend rules, with a confirm-password field and a live password checklist (`PasswordChecklist`).
+- `VerifyEmailScreen` (route `/verify-email`, `VerifyEmailRouteArgs`):
+  - It opens after register and after a 403 on login.
+  - Typing the 6th digit verifies.
+  - "Send a new code" has a countdown that follows Retry-After.
+  - "Use another email" goes back to the form.
+- `ForgotPasswordScreen` (route `/forgot-password`, opened from "Password bhool gaye?" on Login):
+  - step 1: the email,
+  - step 2: the code, a new password and its confirmation, with resend and "Change email".
+  - Success signs the student in.
+- New `ApiErrorType` values: `emailNotVerified`, `invalidCode`, `tooManyCodes`, `emailUnavailable`. `ApiException.retryAfterSeconds` is read from the Retry-After header.
+- Login, register, resend and forgot-password send the app `language`, so the email arrives in it.
+
+### Quality gates
+- Backend: ruff, ruff format, mypy clean; 1036 tests; 100% coverage.
+- Flutter: analyze clean; 248 tests; 99.1% line coverage.
+
+### Not done / user action needed
+- The user must create a Gmail App Password and set `SMTP_USER` / `SMTP_PASSWORD` in `backend/.env` and in the Vercel env.
+- Neon migration and the Vercel redeploy need an explicit OK. Until then the live server and the new app don't match: the new app expects verification.
+
+## 2026-12-07 — Solver chapter check (batch part 3)
+
+### Decision (user)
+Use both checks: an instant keyword check on the phone and an AI check on the server.
+A question from the wrong chapter shows a red alert on the question field and cannot be
+submitted.
+
+### Backend
+- New `app/services/ai/chapter_check.py`:
+  - the 12 HSC-I units, kept in code so they are also there on Vercel, where `syllabus/`
+    is not deployed;
+  - `unit_for_chapter`;
+  - the check prompt (`ChapterCheckPrompt`, which has no personal fields);
+  - the `GeminiChapterCheck` schema: `{is_math, belongs_to_chapter, best_unit}`.
+- `GeminiService.check_chapter` asks the light model first (`light_first=True` reverses the
+  model order), so the primary model's quota is kept for the solve. The question is
+  PII-scrubbed before it is sent.
+- `SolverService.check_chapter` runs before every solve. It rejects only:
+  - not maths, or
+  - a "no" that points to a real, different unit.
+
+  The rejection is 422 `question_not_in_chapter`, with `details[0] = {is_math,
+  suggested_unit}`.
+- An unsure or unreadable answer, a timeout (`SOLVER_CHAPTER_CHECK_SECONDS=8`) or any AI
+  error lets the solve go ahead (fail open). The check can be turned off with
+  `SOLVER_CHAPTER_CHECK=false`.
+- `AppError` can now carry `details`, and the error handler passes them on.
+
+### Flutter
+- `lib/core/chapter_guard.dart` gives each unit strong and weak keyword signs. It blocks
+  only when:
+  - nothing points to the chosen unit, and
+  - another unit scores at least 2.
+
+  Ties never block, and neither do related units ({4,5}, {6,7}, {8,12}, {10,11,12}).
+  Urdu-script questions are left to the server.
+- Solver screen:
+  - the question field shows `forceErrorText` live while typing, which also makes
+    `validate()` fail, so nothing is sent;
+  - a "Unit N select karein" button (`switch-chapter`) changes the chapter in one tap;
+  - a server 422 shows the same alert, which clears when the question or the chapter
+    changes.
+- `ApiException.details` adds `suggestedUnit` and `isMath`, and there is a new
+  `ApiErrorType.questionNotInChapter`.
+- The solver timeout in the app is now 65 s, because the server can take about 53 s.
+
+### Quality gates
+- Backend: 1071 tests, 100% coverage.
+- Flutter: 286 tests, 99.1% line coverage.
+- All 7 gates pass.
+
+## 2026-12-07 — Graphite + Electric Cyan theme (batch part 4)
+
+### Decision (user)
+A grey and black glassmorphism look that works well in both light and dark mode. The user
+chose "Graphite + Electric Cyan".
+
+### Done
+- `GlassPalette` (lib/core/theme.dart):
+  - Dark: background #0B0D10 -> #1C1F24, frosted grey glass #FFFFFF12, border white 14%,
+    accent #22D3EE -> #0891B2, text #F3F4F6 / #9CA3AF.
+  - Light: background #F2F3F5 -> #D9DCE1, smoky white glass (white 55%), text
+    #0E1014 / #4B5563, accent #0E7490 -> #155E75.
+  - The light accent is cyan-700 instead of #0891B2, because #0891B2 is only 2.7:1 on
+    the lower grey. The new value passes WCAG AA, which a test now checks.
+- New palette colours:
+  - `onAccent`: near-black text on cyan in dark mode, white on teal in light mode. It
+    replaces the fixed `Colors.white` on buttons, badges, avatars, the tutor bubble and
+    the spinners.
+  - `grid`: the background's graph-paper lines.
+- Background:
+  - a faint graph-paper grid with a heavier line every 5th, fading out two thirds of
+    the way down. It is a static painter that is never repainted;
+  - a cyan orb at the top right, a steel-grey orb at the bottom left and a faint teal
+    glow in the centre.
+- GlassCard: a frosted sheen (the edge highlight is blended into the top-left of the
+  fill).
+- The splash symbols use cyan and grey.
+- Tests:
+  - new palette spec checks;
+  - WCAG contrast checks for text, secondary text, accent and button text in both modes;
+  - the tint test was made independent of the exact red.
+- Screenshots of Login, Home and the Solver alert were rendered from widget tests in both
+  modes and checked by eye.
+
+### Quality gates
+- Backend: 1071 tests, 100% coverage.
+- Flutter: 287 tests, about 99.2% line coverage.
+- All 7 gates pass.
+
+### Not changed
+- The launcher icon is still blue (#1565C0). Regenerate it with `tool/make_icon.py` and
+  `flutter_launcher_icons` if wanted.

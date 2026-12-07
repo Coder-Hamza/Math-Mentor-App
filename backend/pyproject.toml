@@ -1,8 +1,7 @@
 [project]
 name = "mathmentor-backend"
 version = "0.1.0"
-description = "MathMentor AI backend â€” Sindh Board HSC-I Mathematics tutor API"
-readme = "../README.md"
+description = "MathMentor AI backend - Sindh Board HSC-I Mathematics tutor API"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi==0.156.8",
@@ -16,6 +15,7 @@ dependencies = [
     "google-genai>=3.0",
     "python-multipart>=0.0.20",
     "pyjwt>=2.10",
+    "httpx2>=2.16",
 ]
 
 [dependency-groups]
@@ -46,7 +46,9 @@ known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests: assert is idiomatic; literal test passwords and seeded (non-crypto) RNG are intended.
-"tests/**" = ["S101", "S105", "S106", "S311"]
+"tests/**" = ["S101", "S105", "S106", "S311", "RUF001"]
+# Urdu-script text: Arabic letters look like Latin ones to the confusables check.
+"app/services/messages.py" = ["RUF001"]
 
 # ---------------- MyPy ----------------
 [tool.mypy]
