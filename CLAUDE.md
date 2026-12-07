@@ -45,7 +45,7 @@ Test DB: mathmentor_test (user: mathmentor)
 Connection: postgresql+psycopg://mathmentor:***@localhost:5432/
 Alembic revisions: f7794967963c (initial schema) -> 379d357d50ab (practice answers
   + attempts) -> 8fb3315cb533 (login_failures) -> c41e7a9d2b10 (email verification + codes).
-  Local dev DB at c41e7a9d2b10; Neon still at 8fb3315cb533 (upgrade needs user OK). After upgrading, re-run the seed to fill the answer key.
+  At head on local dev DB AND Neon (Neon upgraded 2026-12-08). After upgrading, re-run the seed to fill the answer key.
 
 ## Project Structure
 math-mentor-ai/
@@ -351,9 +351,10 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 - Contrast test (WCAG AA) guards both palettes. Flutter 287 tests, 99.2%.
 
 ## Current Phase
-### None — batch done (auth/OTP, forgot password, solver chapter check, theme), all uncommitted.
-### Pending user OK: Neon migration c41e7a9d2b10, Vercel redeploy (+ SMTP_USER/SMTP_PASSWORD env),
-### commit. Further work needs user approval.
+### None — batch committed (7bb0eb7), Neon migrated and Vercel redeployed 2026-12-08.
+### USER ACTION: set SMTP_USER/SMTP_PASSWORD (Gmail App Password) in backend/.env AND Vercel env,
+### then redeploy — until then register/resend/forgot-password return 503 email_unavailable
+### (existing verified users can log in). Then build a new APK. Further work needs approval.
 
 ## Phase 2 Tasks (done)
 1. JWT authentication (login, register, token refresh)

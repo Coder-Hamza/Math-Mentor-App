@@ -1187,3 +1187,17 @@ chose "Graphite + Electric Cyan".
 ### Not changed
 - The launcher icon is still blue (#1565C0). Regenerate it with `tool/make_icon.py` and
   `flutter_launcher_icons` if wanted.
+
+## 2026-12-08 — Commit, Neon migration, Vercel redeploy (user-approved)
+- Committed everything as 7bb0eb7 on main. All 7 gates passed (backend 1071 tests at 100%;
+  Flutter 287 tests at 99.2%).
+- Neon was upgraded from 8fb3315cb533 to c41e7a9d2b10 using DATABASE_URL_UNPOOLED. The
+  pulled env file was deleted afterwards.
+- Redeployed to Vercel production. Live smoke test:
+  - the new auth routes are in /openapi.json;
+  - verify-email with a wrong code gives 400 invalid_code;
+  - the solver without a token gives 401.
+- SMTP is not set yet, in .env or on Vercel. In production every route that sends an email
+  (register, resend-verification, forgot-password) returns 503 email_unavailable, even
+  before it validates the input. Login of existing (verified) users works. Next step: the
+  user adds SMTP_USER and SMTP_PASSWORD on Vercel, then redeploys.
