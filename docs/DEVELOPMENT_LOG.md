@@ -1201,3 +1201,15 @@ chose "Graphite + Electric Cyan".
   (register, resend-verification, forgot-password) returns 503 email_unavailable, even
   before it validates the input. Login of existing (verified) users works. Next step: the
   user adds SMTP_USER and SMTP_PASSWORD on Vercel, then redeploys.
+
+## 2026-12-09 — Launcher icon in the Graphite + Cyan theme, SMTP live
+
+- `mobile/tool/make_icon.py` redrawn: `+ − × ÷` in cyan (#22D3EE) and white with a soft cyan glow,
+  on a graphite gradient (#0B0D10 -> #1C1F24) with faint graph-paper lines and a cyan orb.
+- Adaptive icon now uses a background IMAGE (`assets/icon/app_icon_background.png`) instead of a flat
+  colour, and `adaptive_icon_foreground_inset: 0` (the operators already sit inside the 66% safe zone).
+  `ic_launcher_background` colour set to #0B0D10.
+- Regenerate: `uv run --with pillow python ../mobile/tool/make_icon.py ../mobile/assets/icon` (from
+  backend/), then `dart run flutter_launcher_icons` in mobile/.
+- Gmail SMTP set by the user (App Password) in backend/.env and Vercel Production; login checked.
+- All 7 gates: PASS (backend 1071, 100%; Flutter 287).

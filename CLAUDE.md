@@ -197,7 +197,8 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 - API URL: default emulator 10.0.2.2; --dart-define=API_TARGET=usb -> 127.0.0.1
   (with adb reverse tcp:8000 tcp:8000); --dart-define=API_BASE_URL=... overrides both
 - Requests time out after 30 s (tutor 40 s) with retry; silent refresh + retry tested
-- App icon (+ - x / on #1565C0): mobile/tool/make_icon.py -> assets/icon ->
+- App icon (+ - x / ; since 2026-12-09 cyan+white on graphite grid, adaptive background image,
+  foreground inset 0): mobile/tool/make_icon.py -> assets/icon ->
   `dart run flutter_launcher_icons` (dev dependency, config in pubspec.yaml)
 - Empty states (AppStrings.noProgress / noWeakTopics), DismissKeyboard in
   MaterialApp.builder, tutor scrolls on keyboard open, tutor back-guard for unsent
