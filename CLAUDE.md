@@ -352,10 +352,9 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 - Contrast test (WCAG AA) guards both palettes. Flutter 287 tests, 99.2%.
 
 ## Current Phase
-### None — batch committed (7bb0eb7), Neon migrated and Vercel redeployed 2026-12-08.
-### USER ACTION: set SMTP_USER/SMTP_PASSWORD (Gmail App Password) in backend/.env AND Vercel env,
-### then redeploy — until then register/resend/forgot-password return 503 email_unavailable
-### (existing verified users can log in). Then build a new APK. Further work needs approval.
+### None — all committed; Vercel redeployed 2026-12-09 WITH Gmail SMTP (live register sent a real
+### code email: 201). New release APK MathMentor-AI.apk built 2026-12-09 (themed launcher icon).
+### Next: install on the sister's phone and test. Further work needs approval.
 
 ## Phase 2 Tasks (done)
 1. JWT authentication (login, register, token refresh)

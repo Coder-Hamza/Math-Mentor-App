@@ -1213,3 +1213,6 @@ chose "Graphite + Electric Cyan".
   backend/), then `dart run flutter_launcher_icons` in mobile/.
 - Gmail SMTP set by the user (App Password) in backend/.env and Vercel Production; login checked.
 - All 7 gates: PASS (backend 1071, 100%; Flutter 287).
+- Vercel production redeployed with SMTP; live check: POST /auth/register -> 201 (real email sent to a
+  `+mmtest` address of the SMTP account; that unverified test account is harmless and can be re-registered).
+- Old APK deleted; new release APK `MathMentor-AI.apk` (54.7 MB) built for https://mathmentor-ai-seven.vercel.app.
