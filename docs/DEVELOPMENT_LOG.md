@@ -1229,4 +1229,6 @@ chose "Graphite + Electric Cyan".
   forgot password and formula cards use badges. Robot icon (smart_toy) -> sparkles (auto_awesome).
 - Emoji removed from AppText and from the backend encouragement messages (messages.py).
 - Tests: Flutter 292 (+5 in test/screens/icon_badge_test.dart), 99.2%; backend 1071, 100%.
-  All 7 gates: PASS. Not yet committed, deployed or built into an APK.
+  All 7 gates: PASS.
+- 2026-12-18: committed cb591c0, pushed main to GitHub (also the 4 earlier local commits), Vercel
+  production redeployed; live /health ok, protected routes 401 without a token. APK not rebuilt yet.

@@ -351,7 +351,7 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
   and grid (static graph-paper background lines). Cyan + steel-grey orbs. Frosted sheen on GlassCard.
 - Contrast test (WCAG AA) guards both palettes. Flutter 287 tests, 99.2%.
 
-### UI — Icon badges instead of emoji/avatars ✅ COMPLETE (2026-12-17, awaiting approval)
+### UI — Icon badges instead of emoji/avatars ✅ COMPLETE (2026-12-17; committed cb591c0, pushed, Vercel redeployed 2026-12-18)
 - widgets/icon_badge.dart: IconBadge (glass tile + gradient icon; filled = hero), IconLabel,
   unitIcon(1..12) (one icon per unit, replaces unit number circles), stripEmoji (server text).
 - NO emoji in UI text or in server messages any more; use IconBadge / IconLabel / GlassPill icon.
@@ -359,9 +359,10 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 - Tests: Flutter 292, 99.2%; backend 1071, 100%. All 7 gates: PASS.
 
 ## Current Phase
-### None — all committed; Vercel redeployed 2026-12-09 WITH Gmail SMTP (live register sent a real
-### code email: 201). New release APK MathMentor-AI.apk built 2026-12-09 (themed launcher icon).
-### Next: install on the sister's phone and test. Further work needs approval.
+### None — all committed AND pushed to GitHub (origin = github.com/Coder-Hamza/Math-Mentor-App, main);
+### Vercel redeployed 2026-12-18 (icon badges, emoji-free messages). APK MathMentor-AI.apk is from
+### 2026-12-09 — it does NOT have the icon badges yet; rebuild with build-apk.cmd <url> to ship them.
+### Further work needs approval.
 
 ## Phase 2 Tasks (done)
 1. JWT authentication (login, register, token refresh)
