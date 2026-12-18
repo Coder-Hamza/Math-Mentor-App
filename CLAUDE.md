@@ -360,9 +360,9 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
 
 ## Current Phase
 ### None — all committed AND pushed to GitHub (origin = github.com/Coder-Hamza/Math-Mentor-App, main);
-### Vercel redeployed 2026-12-18 (icon badges, emoji-free messages). APK MathMentor-AI.apk is from
-### 2026-12-09 — it does NOT have the icon badges yet; rebuild with build-apk.cmd <url> to ship them.
-### Further work needs approval.
+### Vercel redeployed 2026-12-18 (icon badges, emoji-free messages). New release APK MathMentor-AI.apk
+### (54.7 MB, with the icon badges) built 2026-12-18 for https://mathmentor-ai-seven.vercel.app; old one deleted.
+### Next: install on the sister's phone. Further work needs approval.
 
 ## Phase 2 Tasks (done)
 1. JWT authentication (login, register, token refresh)

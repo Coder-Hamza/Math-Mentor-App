@@ -1231,4 +1231,6 @@ chose "Graphite + Electric Cyan".
 - Tests: Flutter 292 (+5 in test/screens/icon_badge_test.dart), 99.2%; backend 1071, 100%.
   All 7 gates: PASS.
 - 2026-12-18: committed cb591c0, pushed main to GitHub (also the 4 earlier local commits), Vercel
-  production redeployed; live /health ok, protected routes 401 without a token. APK not rebuilt yet.
+  production redeployed; live /health ok, protected routes 401 without a token.
+- 2026-12-18: old APK deleted; new release APK `MathMentor-AI.apk` (54.7 MB) built with the icon badges
+  for https://mathmentor-ai-seven.vercel.app.
