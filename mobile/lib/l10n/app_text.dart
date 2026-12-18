@@ -494,7 +494,7 @@ class AppText {
   String get correctAnswerLabel =>
       _t('Correct answer', 'درست جواب', 'Sahi jawab');
   String get explanation => _t('Explanation', 'وضاحت', 'Explanation');
-  String streak(int n) => _t('🔥 Streak: $n', '🔥 لگاتار: $n', '🔥 Streak: $n');
+  String streak(int n) => _t('Streak: $n', 'لگاتار: $n', 'Streak: $n');
   String get alreadySolved => _t(
     'You already solved this question, so no points this time.',
     'یہ سوال پہلے ہی حل ہو چکا ہے، اس دفعہ پوائنٹس نہیں۔',
@@ -520,14 +520,14 @@ class AppText {
     'Practice shuru karein, phir yahan aap ke kamzor topics nazar aayenge.',
   );
   String get noWeakTopics => _t(
-    'Great! No weak topics! 🌟',
-    'بہت اچھے! کوئی کمزور ٹاپک نہیں! 🌟',
-    'Bohat acha! Koi kamzor topic nahi hai! 🌟',
+    'Great! No weak topics!',
+    'بہت اچھے! کوئی کمزور ٹاپک نہیں!',
+    'Bohat acha! Koi kamzor topic nahi hai!',
   );
   String get noProgress => _t(
-    "You haven't solved any questions yet, start practising! 📚",
-    'ابھی کوئی سوال حل نہیں کیا، مشق شروع کریں! 📚',
-    'Abhi koi sawaal hall nahi kiya, practice shuru karein! 📚',
+    "You haven't solved any questions yet, start practising!",
+    'ابھی کوئی سوال حل نہیں کیا، مشق شروع کریں!',
+    'Abhi koi sawaal hall nahi kiya, practice shuru karein!',
   );
   String get startPractice =>
       _t('Start practising', 'مشق شروع کریں', 'Practice shuru karein');
@@ -636,14 +636,14 @@ class AppText {
   String get calculation => _t('Calculation', 'حساب', 'Calculation');
   String get answer => _t('Answer', 'جواب', 'Jawab');
   String get bookMatch => _t(
-    "✅ Matches the book's answer!",
-    '✅ کتاب کے جواب سے ملتا ہے!',
-    '✅ Book ke jawab se match karta hai!',
+    "Matches the book's answer!",
+    'کتاب کے جواب سے ملتا ہے!',
+    'Book ke jawab se match karta hai!',
   );
   String get bookNoMatch => _t(
-    "❌ Does not match the book's answer",
-    '❌ کتاب کے جواب سے نہیں ملتا',
-    '❌ Book ke jawab se match nahi',
+    "Does not match the book's answer",
+    'کتاب کے جواب سے نہیں ملتا',
+    'Book ke jawab se match nahi',
   );
   String bookMismatchNote(String bookAnswer) => _t(
     "Book's answer: $bookAnswer\n"

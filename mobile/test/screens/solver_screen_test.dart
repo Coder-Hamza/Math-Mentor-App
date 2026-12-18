@@ -340,7 +340,7 @@ void main() {
       find.byKey(const ValueKey<String>('solver-pro-tip')),
     );
     expect(find.textContaining('wapas equation mein'), findsOneWidget);
-    expect(find.text('💡'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('pro-tip-icon')), findsOneWidget);
     expect(find.byType(WarningBox), findsNothing);
   });
 
@@ -406,7 +406,7 @@ void main() {
 
     expect(lastBody(backend)['book_answer'], 'x = 3, x = 2');
     await scrollTo(tester, find.byKey(const ValueKey<String>('book-match')));
-    expect(find.text('✅ Book ke jawab se match karta hai!'), findsOneWidget);
+    expect(find.text('Book ke jawab se match karta hai!'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('book-mismatch-note')),
       findsNothing,
@@ -429,7 +429,7 @@ void main() {
 
     expect(find.byType(WarningBox), findsOneWidget);
     await scrollTo(tester, find.byKey(const ValueKey<String>('book-match')));
-    expect(find.text('❌ Book ke jawab se match nahi'), findsOneWidget);
+    expect(find.text('Book ke jawab se match nahi'), findsOneWidget);
     expect(find.textContaining('Book ka jawab: x = 1, x = 6'), findsOneWidget);
     expect(find.text('Not verified'), findsOneWidget);
   });

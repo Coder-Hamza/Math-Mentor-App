@@ -63,12 +63,21 @@ void main() {
       'Accuracy',
       'Streak',
       'Attempted',
-      '🏆',
-      '📊',
-      '🔥',
-      '📝',
     ]) {
       expect(find.text(label), findsOneWidget);
+    }
+    for (final IconData icon in <IconData>[
+      Icons.emoji_events_rounded,
+      Icons.gps_fixed_rounded,
+      Icons.local_fire_department_rounded,
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byType(StatsCard),
+          matching: find.byIcon(icon),
+        ),
+        findsOneWidget,
+      );
     }
   });
 
@@ -136,10 +145,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text(roman.noWeakTopics), findsOneWidget);
-    expect(
-      find.text('Bohat acha! Koi kamzor topic nahi hai! 🌟'),
-      findsOneWidget,
-    );
+    expect(find.text('Bohat acha! Koi kamzor topic nahi hai!'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('empty-progress')), findsNothing);
   });
 
@@ -161,7 +167,7 @@ void main() {
     expect(statText(tester, 'stat-points'), '0');
     expect(statText(tester, 'stat-accuracy'), '0%');
     expect(
-      find.text('Abhi koi sawaal hall nahi kiya, practice shuru karein! 📚'),
+      find.text('Abhi koi sawaal hall nahi kiya, practice shuru karein!'),
       findsOneWidget,
     );
     expect(

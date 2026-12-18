@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../l10n/app_text.dart';
 import '../services/api_exception.dart';
 import 'glass_card.dart';
+import 'icon_badge.dart';
 
 /// Friendly error with an icon and (when it makes sense) a retry button.
 class ErrorView extends StatelessWidget {
@@ -23,7 +24,7 @@ class ErrorView extends StatelessWidget {
     ApiErrorType.serverDown => Icons.cloud_off_rounded,
     ApiErrorType.timeout => Icons.hourglass_bottom_rounded,
     ApiErrorType.aiUnavailable ||
-    ApiErrorType.aiBusy => Icons.smart_toy_outlined,
+    ApiErrorType.aiBusy => Icons.auto_awesome_outlined,
     _ => Icons.error_outline_rounded,
   };
 
@@ -72,7 +73,7 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(_icon, size: 56, color: p.textSecondary),
+            IconBadge(icon: _icon, color: p.error, size: 68),
             const SizedBox(height: 12),
             Text(
               t.apiError(error),

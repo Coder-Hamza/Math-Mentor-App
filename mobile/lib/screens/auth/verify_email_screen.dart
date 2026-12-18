@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/api_exception.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import 'auth_widgets.dart';
 
 /// Step 2 of registration (and of logging in with an unverified email): type the
@@ -123,10 +124,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     AuthHeader(subtitle: t.verifyTitle),
-                    Icon(
-                      Icons.mark_email_read_outlined,
-                      size: 44,
-                      color: palette.accent,
+                    const Center(
+                      child: IconBadge(
+                        icon: Icons.mark_email_read_rounded,
+                        size: 64,
+                        filled: true,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Text(

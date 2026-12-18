@@ -10,6 +10,7 @@ import '../../services/progress_service.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/progress_widgets.dart';
 
@@ -172,6 +173,8 @@ class _EmptyProgress extends StatelessWidget {
         padding: EdgeInsets.zero,
         child: Column(
           children: <Widget>[
+            const IconBadge(icon: Icons.rocket_launch_rounded, size: 64),
+            const SizedBox(height: 12),
             Text(
               AppText.of(context).noProgress,
               textAlign: TextAlign.center,

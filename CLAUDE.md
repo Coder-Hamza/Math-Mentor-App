@@ -351,6 +351,13 @@ Unit 12: Graphs of Trig & Inverse Trig + Trig Equations (pg 337)
   and grid (static graph-paper background lines). Cyan + steel-grey orbs. Frosted sheen on GlassCard.
 - Contrast test (WCAG AA) guards both palettes. Flutter 287 tests, 99.2%.
 
+### UI — Icon badges instead of emoji/avatars ✅ COMPLETE (2026-12-17, awaiting approval)
+- widgets/icon_badge.dart: IconBadge (glass tile + gradient icon; filled = hero), IconLabel,
+  unitIcon(1..12) (one icon per unit, replaces unit number circles), stripEmoji (server text).
+- NO emoji in UI text or in server messages any more; use IconBadge / IconLabel / GlassPill icon.
+  AI icon = Icons.auto_awesome_* (smart_toy removed). Settings account avatar = school badge.
+- Tests: Flutter 292, 99.2%; backend 1071, 100%. All 7 gates: PASS.
+
 ## Current Phase
 ### None — all committed; Vercel redeployed 2026-12-09 WITH Gmail SMTP (live register sent a real
 ### code email: 201). New release APK MathMentor-AI.apk built 2026-12-09 (themed launcher icon).

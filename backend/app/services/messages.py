@@ -188,24 +188,24 @@ SOLUTION_HEADINGS: Final[Mapping[Language, Mapping[str, str]]] = {
 # ------------------------------------------------------------------ practice encouragement
 
 ENCOURAGE_STREAK: Final[LocalizedText] = {  # formatted with {streak}
-    Language.ENGLISH: "Well done! {streak} correct in a row! 🔥",
-    Language.URDU: "شاباش! {streak} سوال لگاتار درست! 🔥",
-    Language.URDU_ENGLISH: "Shabash! {streak} sawaal lagataar sahi! 🔥",
+    Language.ENGLISH: "Well done! {streak} correct in a row!",
+    Language.URDU: "شاباش! {streak} سوال لگاتار درست!",
+    Language.URDU_ENGLISH: "Shabash! {streak} sawaal lagataar sahi!",
 }
 ENCOURAGE_CORRECT: Final[LocalizedText] = {
-    Language.ENGLISH: "Absolutely right! Great job! ✅",
-    Language.URDU: "بالکل درست! بہت اچھے! ✅",
-    Language.URDU_ENGLISH: "Bilkul sahi! Bohat acha! ✅",
+    Language.ENGLISH: "Absolutely right! Great job!",
+    Language.URDU: "بالکل درست! بہت اچھے!",
+    Language.URDU_ENGLISH: "Bilkul sahi! Bohat acha!",
 }
 ENCOURAGE_STREAK_BROKEN: Final[LocalizedText] = {
-    Language.ENGLISH: "Don't give up! You'll get the next one 🌟",
-    Language.URDU: "ہمت مت ہارو! اگلا ضرور درست ہوگا 🌟",
-    Language.URDU_ENGLISH: "Himmat mat haro! Agle mein zaroor sahi hoga 🌟",
+    Language.ENGLISH: "Don't give up! You'll get the next one",
+    Language.URDU: "ہمت مت ہارو! اگلا ضرور درست ہوگا",
+    Language.URDU_ENGLISH: "Himmat mat haro! Agle mein zaroor sahi hoga",
 }
 ENCOURAGE_WRONG: Final[LocalizedText] = {
-    Language.ENGLISH: "No worries, try again 💪",
-    Language.URDU: "کوئی بات نہیں، دوبارہ کوشش کرو 💪",
-    Language.URDU_ENGLISH: "Koi baat nahi, dobara koshish karo 💪",
+    Language.ENGLISH: "No worries, try again",
+    Language.URDU: "کوئی بات نہیں، دوبارہ کوشش کرو",
+    Language.URDU_ENGLISH: "Koi baat nahi, dobara koshish karo",
 }
 
 # ------------------------------------------------------------------ emails

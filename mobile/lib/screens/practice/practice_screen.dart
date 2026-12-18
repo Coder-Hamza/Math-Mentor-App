@@ -12,6 +12,7 @@ import '../../services/practice_service.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/practice_result_card.dart';
@@ -211,7 +212,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
         if (_results.isNotEmpty)
           Center(
             child: GlassPill(
-              label: '⭐ $_sessionPoints',
+              label: '$_sessionPoints',
+              icon: Icons.star_rounded,
               color: context.palette.secondary,
               textKey: const ValueKey<String>('session-points'),
             ),
@@ -539,12 +541,17 @@ class PracticeSummary extends StatelessWidget {
       key: const ValueKey<String>('practice-summary'),
       padding: const EdgeInsets.all(24),
       children: <Widget>[
-        Text(
-          correct == total ? '🎉' : '📘',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 56),
+        Center(
+          child: IconBadge(
+            key: const ValueKey<String>('summary-badge'),
+            icon: correct == total
+                ? Icons.workspace_premium_rounded
+                : Icons.auto_stories_rounded,
+            size: 84,
+            filled: true,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         GradientText(
           t.sessionComplete,
           textAlign: TextAlign.center,
@@ -560,17 +567,23 @@ class PracticeSummary extends StatelessWidget {
                 _SummaryRow(
                   key: const ValueKey<String>('summary-points'),
                   label: t.pointsEarned,
-                  value: '🏆 $points',
+                  icon: Icons.emoji_events_rounded,
+                  color: context.palette.secondary,
+                  value: '$points',
                 ),
                 _SummaryRow(
                   key: const ValueKey<String>('summary-correct'),
                   label: t.correctCount,
-                  value: '✅ $correct',
+                  icon: Icons.check_rounded,
+                  color: context.palette.success,
+                  value: '$correct',
                 ),
                 _SummaryRow(
                   key: const ValueKey<String>('summary-wrong'),
                   label: t.wrongCount,
-                  value: '❌ $wrong',
+                  icon: Icons.close_rounded,
+                  color: context.palette.error,
+                  value: '$wrong',
                 ),
               ],
             ),
@@ -599,9 +612,17 @@ class PracticeSummary extends StatelessWidget {
 }
 
 class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({super.key, required this.label, required this.value});
+  const _SummaryRow({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.value,
+  });
 
   final String label;
+  final IconData icon;
+  final Color color;
   final String value;
 
   @override
@@ -611,6 +632,8 @@ class _SummaryRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: <Widget>[
+          IconBadge(icon: icon, color: color, size: 34, glow: false),
+          const SizedBox(width: 12),
           Expanded(child: Text(label, style: text.bodyLarge)),
           Text(value, style: text.titleMedium.weight(FontWeight.w700)),
         ],
@@ -632,11 +655,7 @@ class _EmptyPractice extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              Icons.inbox_outlined,
-              size: 56,
-              color: context.palette.textSecondary,
-            ),
+            const IconBadge(icon: Icons.inbox_rounded, size: 72),
             const SizedBox(height: 12),
             Text(
               AppText.of(context).noPracticeQuestions,

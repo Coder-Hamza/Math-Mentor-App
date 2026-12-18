@@ -62,7 +62,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: account, matching: find.text('S')),
+      find.descendant(
+        of: account,
+        matching: find.byKey(const ValueKey<String>('account-icon')),
+      ),
       findsOneWidget,
     );
     for (final String heading in <String>[

@@ -129,12 +129,16 @@ void main() {
     expect(lastSubmit(backend)['time_taken_seconds'], isA<int>());
 
     expect(resultCard, findsOneWidget);
-    expect(find.text('✅'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('result-correct')),
+      findsOneWidget,
+    );
     expect(find.text('Sahi jawab!'), findsOneWidget);
     expect(tester.widget<Text>(correctAnswerText).data, '5');
     expect(find.text('ad - bc = 8 - 3 = 5.'), findsOneWidget);
     expect(find.text('+15 pts'), findsOneWidget);
-    expect(find.text('Bilkul sahi! Bohat acha! ✅'), findsOneWidget);
+    // The server's emoji are dropped; the icon badge shows the result instead.
+    expect(find.text('Bilkul sahi! Bohat acha!'), findsOneWidget);
     expect(submitButton, findsNothing);
     expect(find.text('Agla Sawaal'), findsOneWidget);
 
@@ -159,9 +163,9 @@ void main() {
     await tapAndSettle(tester, option(2));
     await tapAndSettle(tester, submitButton);
 
-    expect(find.text('❌'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('result-wrong')), findsOneWidget);
     expect(find.text('Ghalat jawab'), findsOneWidget);
-    expect(find.text('Koi baat nahi, dobara koshish karo 💪'), findsOneWidget);
+    expect(find.text('Koi baat nahi, dobara koshish karo'), findsOneWidget);
     expect(find.byIcon(Icons.cancel), findsOneWidget); // chosen wrong option
     expect(
       tester.widget<McqOptionButton>(option(0)).state,
@@ -233,8 +237,9 @@ void main() {
     await openPractice(tester, backend);
     await tapAndSettle(tester, option(0));
     await tapAndSettle(tester, submitButton);
-    expect(find.text('Shabash! 3 sawaal lagataar sahi! 🔥'), findsOneWidget);
-    expect(find.text('🔥 Streak: 3'), findsOneWidget);
+    expect(find.text('Shabash! 3 sawaal lagataar sahi!'), findsOneWidget);
+    expect(find.text('Streak: 3'), findsOneWidget);
+    expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
     expect(find.textContaining('pehle hi solve'), findsOneWidget);
   });
 
@@ -264,7 +269,8 @@ void main() {
       find.byKey(const ValueKey<String>('session-points')),
       findsOneWidget,
     );
-    expect(find.text('⭐ 15'), findsOneWidget);
+    expect(find.text('15'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsWidgets);
     await tapAndSettle(tester, nextButton);
 
     // Q2 (short): a fresh, empty answer box.
@@ -289,9 +295,28 @@ void main() {
       find.byKey(const ValueKey<String>('practice-summary')),
       findsOneWidget,
     );
-    expect(find.text('🏆 50'), findsOneWidget);
-    expect(find.text('✅ 2'), findsOneWidget);
-    expect(find.text('❌ 1'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('summary-points')),
+        matching: find.text('50'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('summary-correct')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('summary-wrong')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('summary-badge')), findsOneWidget);
     expect(find.text('Dobara Khelo'), findsOneWidget);
 
     await tapAndSettle(tester, find.text('Home'));

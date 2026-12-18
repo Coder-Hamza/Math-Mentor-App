@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../l10n/app_text.dart';
 import '../models/progress.dart';
 import 'glass_card.dart';
+import 'icon_badge.dart';
 import 'motion.dart';
 
 /// Percentage colour: red below 40%, amber from 40% to 70%, green above 70%.
@@ -30,6 +31,7 @@ class StatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppText t = AppText.of(context);
+    final GlassPalette p = context.palette;
     return Padding(
       key: const ValueKey<String>('stats-card'),
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -39,13 +41,15 @@ class StatsCard extends StatelessWidget {
             children: <Widget>[
               _Stat(
                 valueKey: const ValueKey<String>('stat-points'),
-                emoji: '🏆',
+                icon: Icons.emoji_events_rounded,
+                color: p.secondary,
                 label: t.statPoints,
                 value: '${summary.totalPoints}',
               ),
               _Stat(
                 valueKey: const ValueKey<String>('stat-accuracy'),
-                emoji: '📊',
+                icon: Icons.gps_fixed_rounded,
+                color: p.accent,
                 label: t.statAccuracy,
                 value: '${formatPercent(summary.accuracyPercent)}%',
               ),
@@ -55,13 +59,15 @@ class StatsCard extends StatelessWidget {
             children: <Widget>[
               _Stat(
                 valueKey: const ValueKey<String>('stat-streak'),
-                emoji: '🔥',
+                icon: Icons.local_fire_department_rounded,
+                color: p.error,
                 label: t.statStreak,
                 value: '${summary.currentStreak}',
               ),
               _Stat(
                 valueKey: const ValueKey<String>('stat-attempted'),
-                emoji: '📝',
+                icon: Icons.edit_note_rounded,
+                color: p.success,
                 label: t.statAttempted,
                 value: '${summary.totalAttempted}',
               ),
@@ -76,13 +82,15 @@ class StatsCard extends StatelessWidget {
 class _Stat extends StatelessWidget {
   const _Stat({
     required this.valueKey,
-    required this.emoji,
+    required this.icon,
+    required this.color,
     required this.label,
     required this.value,
   });
 
   final Key valueKey;
-  final String emoji;
+  final IconData icon;
+  final Color color;
   final String label;
   final String value;
 
@@ -96,8 +104,8 @@ class _Stat extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
           child: Column(
             children: <Widget>[
-              Text(emoji, style: const TextStyle(fontSize: 24)),
-              const SizedBox(height: 4),
+              IconBadge(icon: icon, color: color, size: 40),
+              const SizedBox(height: 8),
               GradientText(value, key: valueKey, style: text.headlineSmall),
               Text(label, textAlign: TextAlign.center, style: text.bodySmall),
             ],

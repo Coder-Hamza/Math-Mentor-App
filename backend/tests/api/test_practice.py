@@ -135,7 +135,7 @@ def test_submit_correct_short_answer(
         "points_earned": 25,
         "new_total_points": 25,
         "streak": 1,
-        "encouragement": "Bilkul sahi! Bohat acha! ✅",
+        "encouragement": "Bilkul sahi! Bohat acha!",
         "already_solved": False,
     }
 
@@ -147,7 +147,7 @@ def test_submit_wrong_answer(
     body = _submit(client, auth_headers, question.id, "35").json()
     assert (body["is_correct"], body["points_earned"], body["streak"]) == (False, 0, 0)
     assert body["correct_answer"] == "350"
-    assert body["encouragement"] == "Koi baat nahi, dobara koshish karo 💪"
+    assert body["encouragement"] == "Koi baat nahi, dobara koshish karo"
 
 
 def test_submit_mcq_by_letter_and_streak(
@@ -165,11 +165,11 @@ def test_submit_mcq_by_letter_and_streak(
     ]
     assert [r["points_earned"] for r in results] == [15, 10, 25]
     assert [r["new_total_points"] for r in results] == [15, 25, 50]
-    assert results[2]["encouragement"] == "Shabash! 3 sawaal lagataar sahi! 🔥"
+    assert results[2]["encouragement"] == "Shabash! 3 sawaal lagataar sahi!"
 
     broken = _submit(client, auth_headers, sigma.id, "D").json()
     assert broken["is_correct"] is False
-    assert broken["encouragement"] == "Himmat mat haro! Agle mein zaroor sahi hoga 🌟"
+    assert broken["encouragement"] == "Himmat mat haro! Agle mein zaroor sahi hoga"
 
 
 def test_resubmitting_a_solved_question_earns_no_points(
@@ -295,9 +295,9 @@ def test_weak_topics_empty_for_new_student(
 @pytest.mark.parametrize(
     ("language", "message"),
     [
-        ("english", "No worries, try again 💪"),
-        ("urdu", "کوئی بات نہیں، دوبارہ کوشش کرو 💪"),
-        ("urdu_english", "Koi baat nahi, dobara koshish karo 💪"),
+        ("english", "No worries, try again"),
+        ("urdu", "کوئی بات نہیں، دوبارہ کوشش کرو"),
+        ("urdu_english", "Koi baat nahi, dobara koshish karo"),
     ],
 )
 def test_submit_encouragement_follows_the_language(

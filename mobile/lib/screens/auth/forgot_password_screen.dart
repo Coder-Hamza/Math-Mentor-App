@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/api_exception.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import 'auth_widgets.dart';
 
 /// "Forgot password?": step 1 asks for the email and sends a code; step 2 takes
@@ -322,12 +323,7 @@ class _StepIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Center(
-        child: GradientCircle(
-          size: 64,
-          child: Icon(icon, color: context.palette.onAccent, size: 32),
-        ),
-      ),
+      child: Center(child: IconBadge(icon: icon, size: 68, filled: true)),
     );
   }
 }

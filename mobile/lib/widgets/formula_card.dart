@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../models/formula.dart';
 import 'glass_card.dart';
+import 'icon_badge.dart';
 import 'motion.dart';
 
 /// Monospace font for maths (Android: Droid Sans Mono / Roboto Mono).
@@ -29,7 +30,11 @@ class FormulaCard extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: ExpansionTile(
-            leading: Icon(Icons.functions_rounded, color: p.accent),
+            leading: const IconBadge(
+              icon: Icons.functions_rounded,
+              size: 36,
+              glow: false,
+            ),
             title: Text(
               formula.name,
               style: text.titleSmall.weight(FontWeight.w600),

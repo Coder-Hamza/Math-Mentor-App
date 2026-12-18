@@ -1,0 +1,535 @@
+=====================================================================
+  MathMentor AI  -  Poora Project Detail Mein (Roman Urdu + English)
+  Last update: 2026-12-09
+=====================================================================
+
+Is file mein sab kuch hai:
+  1. App kya hai
+  2. Overall architecture (bara naqsha)
+  3. Frontend (Flutter app): technology, state management, architecture
+  4. Backend (FastAPI server): technology, architecture, layers
+  5. Database: kya hai, kaise bana, tables
+  6. AI ka kaam: Gemini + SymPy
+  7. Email OTP (verification + forgot password): KHAS detail
+  8. Baqi saare features (ek ek kar ke)
+  9. Security: kya kya kiya
+ 10. Testing aur quality gates
+ 11. Deploy: kya kahan chal raha hai
+ 12. Roz ke commands / kaam kaise chalana hai
+ 13. Ek request shuru se aakhir tak (example flow)
+
+
+---------------------------------------------------------------------
+1. APP KYA HAI
+---------------------------------------------------------------------
+MathMentor AI ek Android app hai jo Sindh Board HSC-I (Class 11) ke
+maths students ke liye AI tutor ka kaam karti hai. Syllabus ke 12 units
+hain (Complex Numbers se le kar Trig Equations tak), 52 topics, 72
+formulas aur practice ke sawal.
+
+Student kya kar sakta hai:
+  - Units -> topics -> formulas parhna
+  - AI Tutor se kisi bhi topic par sawal poochna (chat jaisa)
+  - Smart Solver: book ka sawal daalo, step-by-step hal milta hai
+    (textbook wale pattern mein + Board Exam answer sheet wala jawab)
+  - Practice: MCQ / short / long sawal hal karna, points milna
+  - Progress: kitna kiya, kahan kamzor hai (weak topics)
+  - 3 zubaanein: English, Urdu (right-to-left), Roman Urdu
+  - Dark / Light theme (Graphite + Electric Cyan glass design)
+  - Email verify kar ke account, password bhool jao to email code se reset
+
+
+---------------------------------------------------------------------
+2. OVERALL ARCHITECTURE (BARA NAQSHA)
+---------------------------------------------------------------------
+Ye ek "client - server" app hai. 3 hisse hain:
+
+   [ Phone: Flutter App ]
+            |
+            |  HTTPS + JSON  (har request ke saath JWT token)
+            v
+   [ Server: FastAPI (Python) ]  -- Vercel par hosted
+        |            |              |              |
+        v            v              v              v
+   [PostgreSQL]  [Gemini AI]    [SymPy]       [Gmail SMTP]
+   (Neon cloud)  (Google,free)  (maths check) (OTP emails)
+
+- App sirf screen dikhati hai aur server ko request bhejti hai.
+- Server asal "dimagh" hai: login, database, AI se baat, maths check,
+  email bhejna - sab server karta hai.
+- AI ki key (Gemini API key), database password, email password -
+  ye sab SIRF server ke paas hain. Phone app mein koi secret nahi hai.
+  Is liye koi APK khol bhi le to usay koi key nahi milegi.
+
+Project folders:
+  mobile/      -> Flutter app
+  backend/     -> FastAPI server
+  syllabus/    -> units, topics, formulas, practice sawal (JSON files)
+  docs/        -> ARCHITECTURE, PRD, RELEASE, TESTING, DEVELOPMENT_LOG
+  CLAUDE.md    -> project ki memory / rules
+
+
+---------------------------------------------------------------------
+3. FRONTEND (FLUTTER APP)
+---------------------------------------------------------------------
+3.1 Technology
+  - Flutter 3.47.9 / Dart 3.13.7  (Android app)
+  - minSdk 24 (Android 7.0 aur us se upar)
+  - Packages (libraries):
+      http                    -> server ko request bhejna
+      provider                -> STATE MANAGEMENT
+      shared_preferences      -> phone mein chhoti cheezein save karna
+                                 (token, theme, zubaan, recent sawal)
+      flutter_markdown_plus   -> AI ke jawab (markdown) ko sundar dikhana
+      flutter_animate         -> splash par title animation
+      flutter_localizations   -> Urdu ke liye RTL (right-to-left) support
+      flutter_launcher_icons  -> app ka icon banana (sirf build time)
+  - Font: Poppins (app ke andar bundled hai, internet nahi chahiye)
+
+3.2 State Management: PROVIDER
+  "State" matlab app ka abhi ka data: kaun login hai, kaunsi theme hai,
+  kaunsi zubaan hai, units ki list, waghera.
+  Humne "provider" package use kiya (Flutter team ka recommended,
+  simple). Har cheez ka apna "Provider" (ChangeNotifier) hai:
+
+    AuthProvider      -> login / register / verify email / forgot password
+                         / logout; user ki info; loading aur error
+    ThemeProvider     -> dark ya light mode (phone mein save hota hai)
+    LanguageProvider  -> English / Urdu / Roman Urdu (save hota hai)
+    UnitsProvider     -> units, topics, formulas ki list (cache bhi)
+
+  Kaise kaam karta hai: Provider data badalta hai -> notifyListeners()
+  -> jo screens us data ko "watch" kar rahi hain wo khud dobara ban
+  jaati hain. Screen ko khud kuch yaad nahi rakhna padta.
+
+3.3 Frontend Architecture (layers)
+  mobile/lib/ ke andar:
+
+    core/        -> constants (API URL, timeouts), theme (GlassPalette),
+                    routes (screens ke raste), validators (email/password
+                    regex), chapter_guard (solver ka keyword check)
+    l10n/        -> AppText: har UI text 3 zubaanon mein
+    models/      -> data ki classes (Unit, Topic, SolverResult, Progress...)
+    services/    -> server se baat karne wali classes:
+                      ApiService      -> har request ka base: token lagana,
+                                         timeout, error ko samajhna, 401 par
+                                         token khud refresh karna
+                      AuthService, SolverService, PracticeService,
+                      ProgressService -> apne apne endpoints
+                      StorageService  -> shared_preferences wrapper
+                      ApiException    -> server ke error codes ko app ke
+                                         error types mein badalna
+    providers/   -> upar wale 4 providers
+    screens/     -> asal screens:
+                      splash, auth (login, register, verify_email,
+                      forgot_password), home (5 tabs), unit, topic,
+                      tutor, solver, practice, progress, settings
+    widgets/     -> dobara use hone wale tukre: GlassCard, GradientButton,
+                    GradientBackground (grid + orbs), GlassScaffold,
+                    loading shimmer, animations
+
+  Flow: Screen -> Provider -> Service -> ApiService -> Server
+        Server ka jawab -> Model -> Provider -> Screen update
+
+3.4 Navigation
+  - Named routes (core/routes.dart): /login, /register, /verify-email,
+    /forgot-password, /home, /unit, /topic, /tutor, /practice ...
+  - Home mein 5 bottom tabs: Units, Solver, Practice, Progress, Settings
+
+3.5 Theme (design)
+  - Glassmorphism: shishe jaise aadhe-transparent cards, peeche blur.
+  - Graphite (kaala-grey) + Electric Cyan (#22D3EE) color.
+  - Har color "GlassPalette" se aata hai (dark aur light dono ka alag).
+  - Background: halki graph-paper lines + cyan aur grey "orbs".
+  - Kamzor phones ke liye: agar phone mein "animations off" hain to blur
+    aur animation band ho jaate hain.
+  - Ek test check karta hai ke text ka contrast (WCAG AA) theek hai,
+    taake text parhne mein aasan rahe.
+  - App icon bhi isi theme mein: graphite par cyan/white + - x /.
+
+3.6 Zubaanein (Languages)
+  - AppText class mein har line 3 zubaanon mein likhi hai.
+  - Urdu select karo to poori app right-to-left ho jaati hai.
+  - Zubaan server ko bhi jaati hai, to AI ka jawab bhi usi zubaan mein
+    aata hai.
+
+
+---------------------------------------------------------------------
+4. BACKEND (FASTAPI SERVER)
+---------------------------------------------------------------------
+4.1 Technology
+  - Python 3.14
+  - FastAPI      -> REST API framework (fast, automatic /docs page)
+  - Uvicorn      -> server chalane wala (local par)
+  - Pydantic     -> request/response ka data check karna (validation)
+  - pydantic-settings -> .env file se settings parhna
+  - SQLAlchemy 2 -> database se baat (ORM: tables = Python classes)
+  - Alembic      -> database migrations (tables banana / badalna)
+  - psycopg 3    -> PostgreSQL driver
+  - PyJWT        -> login tokens (JWT)
+  - google-genai -> Gemini AI se baat
+  - SymPy        -> maths ka jawab khud check karna
+  - smtplib      -> Python ka built-in, Gmail se email bhejna
+  - uv           -> Python packages manage karna
+  - Password hashing: scrypt (Python built-in hashlib)
+
+4.2 Backend Architecture (layered / clean architecture)
+  backend/app/ ke andar:
+
+    api/routes/    -> ENDPOINTS (sirf request lena aur jawab dena):
+                        auth.py, units.py, topics.py, tutor.py,
+                        solver.py, practice.py, progress.py
+    api/errors.py  -> har error ka ek hi format:
+                        {"error": {"code", "message", "details"}}
+    api/middleware -> har request log hoti hai (sirf path + status + time,
+                      kabhi body/email/password nahi)
+    core/          -> config (settings), security (JWT, password hash),
+                      errors (AppError classes), logging
+    schemas/       -> Pydantic models: request/response ki shakal aur
+                      validation (email, password rules, max lengths)
+    models/        -> SQLAlchemy tables
+    repositories/  -> database queries (CRUD) - sirf DB ka kaam
+    services/      -> asal business logic:
+                        ai/          -> gemini_service, prompts,
+                                        solver_prompts, chapter_check,
+                                        privacy (personal info hatana),
+                                        rate_limiter
+                        mathematics/ -> SymPy verifier
+                        tutor/       -> tutor_service, solver_service
+                        practice/    -> answer_matching, points
+                        email/       -> codes (OTP), sender (SMTP)
+                        messages.py  -> server ke saare student-facing
+                                        text 3 zubaanon mein
+    database/      -> connection + seed.py (syllabus data daalna)
+
+  Rule: Route -> Service -> Repository -> Database.
+  Route kabhi seedha database ko nahi chhoota. Is se code saaf rehta hai
+  aur har hissa alag se test ho sakta hai.
+
+  "Dependency Injection": FastAPI ka Depends() use kiya - database
+  session, current user, email sender, Gemini service sab "inject" hote
+  hain. Tests mein inki jagah fake cheezein laga dete hain.
+
+4.3 Endpoints (API) - sab /api/v1 ke neeche
+  Auth:
+    POST /auth/register             -> account banao, email par code
+    POST /auth/verify-email         -> code daalo -> login tokens
+    POST /auth/resend-verification  -> naya code
+    POST /auth/login                -> email + password -> tokens
+    POST /auth/forgot-password      -> reset code email par
+    POST /auth/reset-password       -> code + naya password -> tokens
+    POST /auth/refresh              -> purane token se naya token
+    GET  /auth/me                   -> mera account
+  Content (login zaroori):
+    GET /units/, /units/{id}, /units/{id}/topics
+    GET /topics/{id}, /topics/{id}/formulas, /topics/{id}/questions
+  AI:
+    POST /tutor/ask                 -> AI Tutor
+    POST /solver/solve              -> Smart Solver
+  Practice / Progress:
+    GET  /practice/random, POST /practice/submit
+    GET  /progress/, GET /progress/weak-topics
+  Swagger docs: /docs (browser mein saari API try kar sakte ho)
+
+4.4 Login kaise kaam karta hai (JWT)
+  - Login par 2 token milte hain:
+      access token  -> 60 minute, har request mein "Bearer" header
+      refresh token -> 7 din, sirf naya access token lene ke liye
+  - Token ke andar "type" likha hota hai, taake refresh token ko access
+    ki jagah use na kiya ja sake.
+  - Token SECRET_KEY se sign hota hai (HS256). Production ki key alag hai.
+  - App mein: agar server 401 de to ApiService khud refresh karta hai aur
+    request dobara bhejta hai. Refresh bhi fail ho to logout.
+  - Password kabhi save nahi hota, sirf uska scrypt hash.
+
+
+---------------------------------------------------------------------
+5. DATABASE
+---------------------------------------------------------------------
+5.1 Kya hai
+  - PostgreSQL
+      Local (PC par): PostgreSQL 18.4 - mathmentor_db (dev) aur
+                      mathmentor_test (sirf tests ke liye)
+      Live: Neon (free cloud PostgreSQL), Vercel ke zariye juda hua
+  - SQLAlchemy ORM: har table ek Python class.
+  - Alembic migrations: table ka har badlav ek "migration" file hai,
+    taake local aur live database bilkul ek jaise rahein.
+    Migrations ki line:
+      f7794967963c (pehla schema)
+      -> 379d357d50ab (practice ke jawab + attempts)
+      -> 8fb3315cb533 (login_failures - ghalat password limit)
+      -> c41e7a9d2b10 (email verification + email_codes)   <- abhi yahan
+
+5.2 Tables
+  users              -> naam, email, password hash, email_verified, ...
+  units              -> 12 units
+  topics             -> 52 topics (har unit ke andar)
+  formulas           -> 72 formulas (har topic ke)
+  practice_questions -> sawal + sahi jawab + MCQ options
+  practice_attempts  -> student ne kab kya jawab diya
+  student_progress   -> har topic par kitne sahi, points
+  login_failures     -> ghalat password ki ginti (email ka hash, email nahi)
+  email_codes        -> OTP codes (sirf hash) - neeche detail
+
+5.3 Data kahan se aaya (seed)
+  syllabus/ folder ki JSON files -> database/seed.py -> tables.
+  Seed ke waqt SymPy 39 formulas ko khud check karta hai ke sahi hain.
+
+
+---------------------------------------------------------------------
+6. AI KA KAAM: GEMINI + SYMPY
+---------------------------------------------------------------------
+  - Gemini (Google ka AI, FREE tier). Koi paid API nahi.
+      Main model:     gemini-3.5-flash
+      Backup model:   gemini-3.1-flash-lite
+    Agar main model band ho (404), limit khatam ho (429), busy ho (503)
+    ya time out ho jaaye, to backup model try hota hai.
+  - Privacy: AI ko bhejne se pehle sawal mein se email, phone number,
+    CNIC jaisi cheezein mita di jaati hain. Student ka naam/email AI ko
+    kabhi nahi jaata.
+  - Rate limiter: free quota bachane ke liye per-minute aur per-day hadd.
+  - AI se JSON mein jawab mangwate hain (steps, formulas, final answer).
+    Phir SERVER khud usay textbook pattern mein likhta hai:
+      Sawal / Diya hua / Poochha gaya / Hal / Qadam 1,2,3 / Jawab / Exam Tip
+  - SymPy check: AI ghalti kar sakta hai, is liye AI ke steps aur jawab ko
+    SymPy (maths library) se khud check karte hain. Ek hi formula ko kam
+    se kam 5 random values par test karte hain. Jawab ke saath
+    "SymPy verified" ka nishaan aata hai. Book ka jawab diya ho to
+    dono jawab milaye jaate hain.
+  - Timeouts: Tutor 30 s, Solver 45 s. Waqt khatam -> saaf error message.
+
+
+---------------------------------------------------------------------
+7. EMAIL OTP - KHAS DETAIL (verification + forgot password)
+---------------------------------------------------------------------
+7.1 Masla kya tha
+  Pehle koi bhi kisi ka bhi email likh kar account bana leta tha. Ab
+  email ka MALIK hona zaroori hai: email par 6-digit code aata hai, wo
+  daalo tabhi account chalega.
+
+7.2 Email kaise jaati hai (sender.py)
+  - Gmail ka SMTP server: smtp.gmail.com, port 465 (SSL, encrypted).
+  - Login ke liye Gmail "App Password" (16 letters) - asli Gmail password
+    nahi. Ye 2 jagah save hai: backend/.env (PC, git mein NAHI jaati) aur
+    Vercel ke Environment Variables (Secret).
+  - Python ka built-in smtplib + EmailMessage use hua, koi paid service
+    (SendGrid waghera) nahi.
+  - 2 tarah ke sender hain:
+      SmtpEmailSender -> asli email bhejta hai
+      LogEmailSender  -> PC par jab SMTP set na ho, code sirf terminal
+                         log mein dikhta hai (development ke liye)
+    Production mein SMTP na ho to server 503 "email_unavailable" deta hai.
+
+7.3 Code kaise banta aur save hota hai (codes.py)
+  - Code "secrets" module se banta hai (cryptographically random,
+    andaza nahi lagaya ja sakta): 000000 se 999999.
+  - Database mein code KABHI seedha save nahi hota. Sirf uska
+    HMAC-SHA256 hash save hota hai (SECRET_KEY se, user id + purpose +
+    code mila kar). Agar koi database dekh bhi le to code nahi milega.
+  - email_codes table:
+      user_id, purpose ("verify_email" ya "reset_password"), code_hash, attempts,
+      used, expires_at, created_at
+  - Rules:
+      * Code 10 minute mein expire
+      * Ek code par sirf 5 ghalat koshishen, phir wo code band
+      * Naya code mangne ke liye 60 second intezar (Retry-After header)
+      * Ek ghante mein maximum 5 codes
+      * Naya code aaye to purana khud cancel
+      * Ek baar use hua code dobara nahi chalta
+      * Check "hmac.compare_digest" se (timing attack se bachao)
+      * Har ghalti par ek hi error: 400 "invalid_code" - taake koi ye na
+        jaan sake ke code ghalat tha, expire tha ya account hi nahi.
+
+7.4 Register ka flow
+  1. App: naam, email, password, confirm password - sab validate
+     (phone par bhi, server par bhi).
+  2. POST /auth/register -> server user banata hai
+     (email_verified = false), code bhejta hai, jawab 201:
+     {verification_required: true, resend_after_seconds: 60}
+     Is waqt koi token NAHI milta.
+  3. App "Verify Email" screen kholti hai: 6 khane, 6th digit par khud
+     submit; "Code dobara bhejein" countdown ke saath.
+  4. POST /auth/verify-email -> code sahi -> email_verified = true ->
+     tokens milte hain -> seedha Home.
+  - Agar kisi ne ghalat email se account banaya aur verify nahi kiya, to
+    us email ka asli malik dobara register kar ke account le sakta hai.
+
+7.5 Login jab email verify nahi
+  - Password sahi lekin email verified nahi -> server naya code bhejta
+    hai aur 403 "email_not_verified" deta hai -> app khud Verify screen
+    khol deti hai.
+  - Purane users (feature se pehle wale) ko verified maan liya gaya.
+
+7.6 Forgot password ka flow
+  1. Login screen par "Password bhool gaye?".
+  2. Email daalo -> POST /auth/forgot-password -> HAMESHA 202 jawab
+     (chahe account ho ya na ho) - taake koi ye check na kar sake ke kaunsa
+     email registered hai.
+  3. Code + naya password + confirm -> POST /auth/reset-password.
+  4. Sahi ho to password badal jaata hai, email bhi verified ho jaata hai,
+     aur tokens mil kar seedha login.
+
+7.7 Privacy
+  - Logs mein kabhi email address ya code nahi likha jaata.
+  - Ghalat password ki ginti bhi email ke hash par hoti hai.
+
+
+---------------------------------------------------------------------
+8. BAAQI SAARE FEATURES (ek ek kar ke)
+---------------------------------------------------------------------
+8.1 Validation (har field)
+  - Email: regex + max 254 characters
+  - Naam: 2-100, sirf letters (Urdu/kisi bhi zubaan ke letters chalte hain)
+  - Password: 8-128, kam se kam 1 letter + 1 number, shuru/aakhir mein
+    space nahi
+  - Confirm password match; register par "Password Checklist" jo live
+    tick hoti hai
+  - Ye rules phone (validators.dart) aur server (Pydantic) dono par same.
+
+8.2 Login rate limiting
+  - Ek email par 15 minute mein 5 ghalat password -> 429
+    "too_many_login_attempts" + kitna intezar karna hai. Sahi login par
+    ginti saaf.
+
+8.3 AI Tutor
+  - Topic screen se "Ask AI". Chat jaisa: sawal -> explanation, steps,
+    formulas, SymPy badge, warning (agar ho). Recent sawal phone mein
+    save (logout par mit jaate hain).
+
+8.4 Smart Solver
+  - Chapter (12 units ka dropdown) + sawal + (optional) book ka jawab.
+  - Jawab: Qadam cards (expand hote hain), formulas/concepts chips,
+    jawab card (book se match hua ya nahi), SymPy pill, Exam Tip, aur
+    "Board Exam Answer" (answer sheet jaisa, Copy button ke saath).
+  - CHAPTER CHECK (2 jagah):
+      a) Phone par (chapter_guard.dart): keywords dekhte hain. Agar sawal
+         saaf kisi aur unit ka lage (jaise Matrices chuna, sawal
+         probability ka) to sawal ke box par LAAL error aata hai, Solve
+         button nahi chalta, aur "Unit N select karein" button aata hai.
+         Milte-julte units (jaise 4/5, 6/7, 10/11/12) ek doosre ko block
+         nahi karte.
+      b) Server par (chapter_check.py): halka Gemini model pehle check
+         karta hai: kya ye maths hai? kya isi chapter ka hai? Saaf ghalat
+         ho to 422 "question_not_in_chapter" + sahi unit ka number.
+         Agar AI fail ho ya 8 second mein jawab na de to sawal ko rokte
+         NAHI (fail-open) - student ka kaam na ruke.
+
+8.5 Practice
+  - 5 random sawal (MCQ, short, long). Proof wale practice mein nahi
+    aate (AI ke baghair check nahi ho sakte).
+  - Jawab check karna BINA AI ke: MCQ seedha match; baaqi SymPy se
+    (+/-, i, degrees, root, units, rounding samajhta hai), aakhir mein
+    text similarity.
+  - Points: easy 10 / medium 20 / hard 30, +5 agar 60 second se kam.
+    Points sirf PEHLI baar sahi karne par (farming nahi).
+  - Encouragement message student ki zubaan mein.
+
+8.6 Progress
+  - Overall progress, unit-wise, streak, weak topics (60% se kam).
+  - Aakhri progress phone mein cache - foran dikhta hai, peeche se
+    refresh.
+
+8.7 Settings tab
+  - Account card, Dark mode switch, zubaan (3), recent sawal saaf karna,
+    About (version), Logout.
+
+8.8 Doosri cheezein
+  - Splash screen, empty states, keyboard band karne ke liye tap,
+    back button handling, timeouts + Retry, page transitions (fade).
+
+
+---------------------------------------------------------------------
+9. SECURITY - KYA KYA KIYA
+---------------------------------------------------------------------
+  - Secrets (.env) git mein nahi; Vercel par bhi upload nahi hoti
+    (.vercelignore). Live secrets Vercel Environment Variables mein.
+  - Password: scrypt hash. OTP: HMAC hash. Login failures: email hash.
+  - JWT access/refresh alag; production SECRET_KEY alag.
+  - Har error ka ek format; 500 error par andar ki detail bahar nahi
+    jaati; 422 error user ka input wapas nahi dikhata.
+  - Logs mein sirf path + status + time.
+  - AI ko personal info nahi jaati (privacy scrubber).
+  - Android release: sirf HTTPS (cleartext band). APK release key se
+    sign (key.properties git mein nahi).
+  - CORS sirf allowed origins.
+
+
+---------------------------------------------------------------------
+10. TESTING AUR QUALITY GATES
+---------------------------------------------------------------------
+  Har commit se pehle ye 7 "gates" pass hone zaroori hain:
+    1. ruff format --check .        (code formatting)
+    2. ruff check .                 (linting / galtiyan / security rules)
+    3. mypy app                     (Python types check)
+    4. pytest -v                    (backend tests)
+    5. pytest --cov=app             (coverage)
+    6. flutter analyze              (Dart linting)
+    7. flutter test                 (app tests)
+
+  Abhi ki halat:
+    Backend: 1071 tests, 100% coverage
+      (unit tests, integration tests asli test database par, API tests)
+    Flutter: 287 tests, ~99% coverage (widget + service tests)
+  - Gemini tests mein HAMESHA fake hai (koi asli AI call nahi, free quota
+    bachta hai). Email bhi fake sender se test hoti hai.
+  - Flutter tests mein FakeBackend (nakli server) use hota hai.
+  - Tests sirf us database par chalte hain jiske naam mein "test" ho.
+
+
+---------------------------------------------------------------------
+11. DEPLOY - KYA KAHAN HAI
+---------------------------------------------------------------------
+  Backend:  Vercel (Hobby plan - free)
+            https://mathmentor-ai-seven.vercel.app
+            Project naam: mathmentor-ai, root folder: backend/
+            Vercel FastAPI ko "serverless function" ki tarah chalata hai.
+  Database: Neon (free PostgreSQL), Vercel integration se juda;
+            DATABASE_URL Vercel khud set karta hai.
+  Email:    Gmail SMTP (App Password) - Vercel env mein SMTP_USER /
+            SMTP_PASSWORD.
+  AI:       Google Gemini free tier - GEMINI_API_KEY Vercel env mein.
+  App:      MathMentor-AI.apk (project folder mein) - release build, jis
+            ke andar live server ka address hai. Phone par WhatsApp /
+            Drive / USB se bhej kar install.
+  Code:     Git (local repository, branch main).
+
+  Live par environment variables (Vercel):
+    DATABASE_URL, SECRET_KEY, APP_ENV, LOG_LEVEL, GEMINI_API_KEY,
+    GEMINI_MODEL, GEMINI_FALLBACK_MODEL, SMTP_USER, SMTP_PASSWORD
+
+
+---------------------------------------------------------------------
+12. ROZ KE COMMANDS
+---------------------------------------------------------------------
+  (project folder se)
+  .\run-backend.cmd                 -> PC par server chalao
+  .\run-app.cmd                     -> USB phone par app chalao
+  .\build-apk.cmd https://mathmentor-ai-seven.vercel.app
+                                    -> live server wala APK banao
+  cd backend; npx vercel deploy --prod
+                                    -> server live par deploy
+  Database badla ho (nayi migration) to pehle live DB par migration
+  chalani hoti hai (docs/RELEASE.md section 7), phir deploy.
+  Deploy ke baad naya APK tabhi chahiye jab app ka code badla ho.
+
+
+---------------------------------------------------------------------
+13. EK REQUEST SHURU SE AAKHIR TAK (example: Solver)
+---------------------------------------------------------------------
+  1. Student Solver tab mein chapter "Unit 2 Matrices" chunti hai aur
+     sawal likhti hai.
+  2. Phone par ChapterGuard keywords check karta hai - theek hai.
+  3. SolverService -> ApiService: POST /api/v1/solver/solve
+     (Authorization: Bearer <access token>, language: roman urdu).
+  4. Vercel par FastAPI: token check -> user mila.
+  5. solver_service: privacy scrubber -> chapter check (halka Gemini,
+     8 s) -> asal hal (Gemini, JSON) -> SymPy check -> book jawab se
+     milana -> textbook pattern mein render + Board Exam answer.
+  6. JSON jawab phone ko -> SolverResult model -> screen par Qadam
+     cards, jawab, Exam Tip, Board Exam Answer.
+  7. Koi error ho (quota, timeout, chapter ghalat) to saaf message aur
+     Retry button.
+
+=====================================================================
+  Khatam. Koi hissa aur detail mein chahiye ho to batayein.
+=====================================================================

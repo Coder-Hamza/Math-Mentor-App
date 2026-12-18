@@ -78,7 +78,7 @@ def test_first_correct_answer(
     assert (result.correct_answer, result.explanation) == ("3/2", "S = a/(1-r)")
     assert (result.points_earned, result.new_total_points) == (35, 35)  # hard 30 + bonus 5
     assert (result.streak, result.already_solved) == (1, False)
-    assert result.encouragement == "Bilkul sahi! Bohat acha! ✅"
+    assert result.encouragement == "Bilkul sahi! Bohat acha!"
 
     progress = ProgressRepository(db_session).get_progress(student.id, topic.id)
     assert progress is not None
@@ -101,7 +101,7 @@ def test_wrong_answer_earns_nothing(
     assert (result.is_correct, result.points_earned, result.new_total_points) == (False, 0, 0)
     assert result.streak == 0
     assert result.correct_answer == "3/2"  # revealed AFTER submitting
-    assert result.encouragement == "Koi baat nahi, dobara koshish karo 💪"
+    assert result.encouragement == "Koi baat nahi, dobara koshish karo"
 
 
 def test_points_only_the_first_time_a_question_is_solved(
@@ -130,11 +130,11 @@ def test_streak_celebration_and_broken_streak(
     questions = [make_question(topic, f"Q{i}") for i in range(4)]
     results = [submit(service, student, q, "3/2") for q in questions[:3]]
     assert [r.streak for r in results] == [1, 2, 3]
-    assert results[2].encouragement == "Shabash! 3 sawaal lagataar sahi! 🔥"
+    assert results[2].encouragement == "Shabash! 3 sawaal lagataar sahi!"
 
     broken = submit(service, student, questions[3], "0")
     assert broken.streak == 0
-    assert broken.encouragement == "Himmat mat haro! Agle mein zaroor sahi hoga 🌟"
+    assert broken.encouragement == "Himmat mat haro! Agle mein zaroor sahi hoga"
 
 
 def test_mcq_submission_by_letter(

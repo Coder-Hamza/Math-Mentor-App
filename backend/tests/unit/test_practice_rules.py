@@ -76,14 +76,14 @@ def test_calculate_points(
 @pytest.mark.parametrize(
     ("is_correct", "streak", "message"),
     [
-        (True, 1, "Bilkul sahi! Bohat acha! ✅"),
-        (True, 2, "Bilkul sahi! Bohat acha! ✅"),
-        (True, 3, "Shabash! 3 sawaal lagataar sahi! 🔥"),
-        (True, 10, "Shabash! 10 sawaal lagataar sahi! 🔥"),
-        (False, 0, "Koi baat nahi, dobara koshish karo 💪"),
-        (False, 2, "Koi baat nahi, dobara koshish karo 💪"),
-        (False, 3, "Himmat mat haro! Agle mein zaroor sahi hoga 🌟"),
-        (False, 7, "Himmat mat haro! Agle mein zaroor sahi hoga 🌟"),
+        (True, 1, "Bilkul sahi! Bohat acha!"),
+        (True, 2, "Bilkul sahi! Bohat acha!"),
+        (True, 3, "Shabash! 3 sawaal lagataar sahi!"),
+        (True, 10, "Shabash! 10 sawaal lagataar sahi!"),
+        (False, 0, "Koi baat nahi, dobara koshish karo"),
+        (False, 2, "Koi baat nahi, dobara koshish karo"),
+        (False, 3, "Himmat mat haro! Agle mein zaroor sahi hoga"),
+        (False, 7, "Himmat mat haro! Agle mein zaroor sahi hoga"),
     ],
 )
 def test_get_encouragement(is_correct: bool, streak: int, message: str) -> None:

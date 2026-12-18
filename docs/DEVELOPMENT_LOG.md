@@ -1216,3 +1216,17 @@ chose "Graphite + Electric Cyan".
 - Vercel production redeployed with SMTP; live check: POST /auth/register -> 201 (real email sent to a
   `+mmtest` address of the SMTP account; that unverified test account is harmless and can be re-registered).
 - Old APK deleted; new release APK `MathMentor-AI.apk` (54.7 MB) built for https://mathmentor-ai-seven.vercel.app.
+
+## 2026-12-17 — Emoji and letter avatar replaced with the app's own icon badges
+
+- New `mobile/lib/widgets/icon_badge.dart`: `IconBadge` (rounded-square glass tile tinted with a colour,
+  glowing rim, gradient-painted icon; `filled: true` = accent-gradient hero variant), `IconLabel`
+  (icon + text in one colour), `unitIcon(n)` (a different icon for each of the 12 units) and
+  `stripEmoji` (cleans server text from older backends).
+- Replaced: unit number circles -> unit icons; Progress stat emoji -> trophy / target / fire / notes
+  badges; practice result, session summary and points pill; solver book match, Exam Tip and Board
+  Exam Answer; the Settings letter avatar -> student-cap badge; empty states, error view, verify email,
+  forgot password and formula cards use badges. Robot icon (smart_toy) -> sparkles (auto_awesome).
+- Emoji removed from AppText and from the backend encouragement messages (messages.py).
+- Tests: Flutter 292 (+5 in test/screens/icon_badge_test.dart), 99.2%; backend 1071, 100%.
+  All 7 gates: PASS. Not yet committed, deployed or built into an APK.

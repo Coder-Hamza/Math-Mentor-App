@@ -12,6 +12,7 @@ import '../../providers/theme_provider.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import '../../widgets/motion.dart';
 
 /// Settings tab: account, dark mode, app language, clearing the question history,
@@ -198,24 +199,17 @@ class _AccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final String initial = user.name.trim().isEmpty
-        ? '?'
-        : user.name.trim()[0].toUpperCase();
     return Appear(
       child: GlassCard(
         key: const ValueKey<String>('settings-account'),
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Row(
           children: <Widget>[
-            GradientCircle(
-              size: 52,
-              child: Text(
-                initial,
-                style: text.titleLarge.weight(
-                  FontWeight.w700,
-                  color: context.palette.onAccent,
-                ),
-              ),
+            const IconBadge(
+              key: ValueKey<String>('account-icon'),
+              icon: Icons.school_rounded,
+              size: 54,
+              filled: true,
             ),
             const SizedBox(width: 14),
             Expanded(

@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../l10n/app_text.dart';
 import '../models/practice_result.dart';
 import 'glass_card.dart';
+import 'icon_badge.dart';
 import 'motion.dart';
 
 /// Shown after a practice answer is graded: right/wrong (green or red glow), the
@@ -32,12 +33,13 @@ class PracticeResultCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Text(
-                  correct ? '✅' : '❌',
+                IconBadge(
                   key: ValueKey<String>(
                     correct ? 'result-correct' : 'result-wrong',
                   ),
-                  style: const TextStyle(fontSize: 28),
+                  icon: correct ? Icons.check_rounded : Icons.close_rounded,
+                  color: color,
+                  size: 40,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -54,12 +56,17 @@ class PracticeResultCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              result.encouragement,
+              stripEmoji(result.encouragement),
               style: text.titleSmall.weight(FontWeight.w600),
             ),
             if (result.streak >= 2) ...<Widget>[
               const SizedBox(height: 4),
-              Text(t.streak(result.streak), style: text.bodyMedium),
+              IconLabel(
+                icon: Icons.local_fire_department_rounded,
+                label: t.streak(result.streak),
+                color: p.secondary,
+                style: text.bodyMedium.weight(FontWeight.w600),
+              ),
             ],
             if (result.alreadySolved && correct) ...<Widget>[
               const SizedBox(height: 4),

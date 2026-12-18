@@ -6,6 +6,7 @@ import 'package:mathmentor/screens/topic/topic_detail_screen.dart';
 import 'package:mathmentor/screens/tutor/tutor_screen.dart';
 import 'package:mathmentor/screens/unit/unit_detail_screen.dart';
 import 'package:mathmentor/services/storage_service.dart';
+import 'package:mathmentor/widgets/icon_badge.dart';
 import 'package:mathmentor/widgets/topic_card.dart';
 import 'package:mathmentor/widgets/unit_card.dart';
 
@@ -40,7 +41,12 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: card, matching: find.text('${i + 1}')),
+          find.descendant(of: card, matching: find.text('Unit ${i + 1}')),
+          findsOneWidget,
+        );
+        // Every unit has its own icon badge.
+        expect(
+          find.descendant(of: card, matching: find.byIcon(unitIcon(i + 1))),
           findsOneWidget,
         );
       }

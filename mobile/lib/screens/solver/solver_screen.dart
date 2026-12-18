@@ -18,6 +18,7 @@ import '../../widgets/error_view.dart';
 import '../../widgets/formula_card.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/topic_card.dart';
@@ -361,7 +362,7 @@ class _SolverScreenState extends State<SolverScreen> {
               key: const ValueKey<String>('solve-button'),
               onPressed: _solving ? null : _solve,
               icon: const Icon(Icons.search_rounded),
-              // The search icon is the 🔍; no emoji in the label as well.
+              // The search icon says it already; no emoji in the label.
               child: Text(_solving ? t.solvingShort : t.solve),
             ),
           ],
@@ -501,7 +502,7 @@ class SolverResultView extends StatelessWidget {
               minimumSize: const Size.fromHeight(50),
             ),
             onPressed: onAskTutor,
-            icon: const Icon(Icons.smart_toy_rounded),
+            icon: const Icon(Icons.auto_awesome_rounded),
             label: Text(t.askTutorInstead),
           ),
         ),
@@ -745,13 +746,12 @@ class _AnswerCard extends StatelessWidget {
             ),
             if (hasBook) ...<Widget>[
               const SizedBox(height: 10),
-              Text(
-                match ? t.bookMatch : t.bookNoMatch,
-                key: const ValueKey<String>('book-match'),
-                style: text.titleSmall.weight(
-                  FontWeight.w700,
-                  color: match ? p.success : p.error,
-                ),
+              IconLabel(
+                icon: match ? Icons.verified_rounded : Icons.cancel_rounded,
+                label: match ? t.bookMatch : t.bookNoMatch,
+                textKey: const ValueKey<String>('book-match'),
+                color: match ? p.success : p.error,
+                style: text.titleSmall.weight(FontWeight.w700),
               ),
               if (!match)
                 Padding(
@@ -796,8 +796,13 @@ class _ProTip extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text('💡', style: TextStyle(fontSize: 26)),
-            const SizedBox(width: 10),
+            IconBadge(
+              key: const ValueKey<String>('pro-tip-icon'),
+              icon: Icons.tips_and_updates_rounded,
+              color: amber,
+              size: 38,
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -867,8 +872,12 @@ class ExamAnswerCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Text('📝', style: TextStyle(fontSize: 24)),
-                const SizedBox(width: 8),
+                IconBadge(
+                  icon: Icons.history_edu_rounded,
+                  color: p.success,
+                  size: 38,
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -50,7 +50,7 @@ def test_headings_exist_in_every_language_with_the_same_keys() -> None:
 
 
 def test_localize() -> None:
-    assert localize(messages.ENCOURAGE_CORRECT, Language.URDU) == "بالکل درست! بہت اچھے! ✅"
+    assert localize(messages.ENCOURAGE_CORRECT, Language.URDU) == "بالکل درست! بہت اچھے!"
     assert localize_optional(None, Language.ENGLISH) is None
     assert (
         localize_optional(messages.TUTOR_FAILED, Language.ENGLISH)
@@ -61,12 +61,12 @@ def test_localize() -> None:
 @pytest.mark.parametrize(
     ("language", "is_correct", "streak", "message"),
     [
-        (Language.ENGLISH, True, 1, "Absolutely right! Great job! ✅"),
-        (Language.ENGLISH, True, 4, "Well done! 4 correct in a row! 🔥"),
-        (Language.ENGLISH, False, 0, "No worries, try again 💪"),
-        (Language.ENGLISH, False, 5, "Don't give up! You'll get the next one 🌟"),
-        (Language.URDU, True, 3, "شاباش! 3 سوال لگاتار درست! 🔥"),
-        (Language.URDU, False, 0, "کوئی بات نہیں، دوبارہ کوشش کرو 💪"),
+        (Language.ENGLISH, True, 1, "Absolutely right! Great job!"),
+        (Language.ENGLISH, True, 4, "Well done! 4 correct in a row!"),
+        (Language.ENGLISH, False, 0, "No worries, try again"),
+        (Language.ENGLISH, False, 5, "Don't give up! You'll get the next one"),
+        (Language.URDU, True, 3, "شاباش! 3 سوال لگاتار درست!"),
+        (Language.URDU, False, 0, "کوئی بات نہیں، دوبارہ کوشش کرو"),
     ],
 )
 def test_encouragement_in_other_languages(

@@ -71,7 +71,7 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
             child: GradientButton(
               key: const ValueKey<String>('ask-ai-button'),
               onPressed: _openTutor,
-              icon: const Icon(Icons.smart_toy_rounded),
+              icon: const Icon(Icons.auto_awesome_rounded),
               child: Text(t.askAiTutor),
             ),
           ),

@@ -117,7 +117,7 @@ class _GradientHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(
-            Icons.smart_toy_rounded,
+            Icons.auto_awesome_rounded,
             size: 18,
             color: context.palette.onAccent,
           ),

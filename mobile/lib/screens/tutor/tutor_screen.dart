@@ -14,6 +14,7 @@ import '../../core/theme.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_scaffold.dart';
+import '../../widgets/icon_badge.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/tutor_response_card.dart';
 
@@ -272,7 +273,13 @@ class _EmptyState extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: <Widget>[
-        Icon(Icons.smart_toy_rounded, size: 64, color: context.palette.accent),
+        const Center(
+          child: IconBadge(
+            icon: Icons.auto_awesome_rounded,
+            size: 76,
+            filled: true,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           t.tutorEmpty,

@@ -4,9 +4,10 @@ import '../core/theme.dart';
 import '../l10n/app_text.dart';
 import '../models/unit.dart';
 import 'glass_card.dart';
+import 'icon_badge.dart';
 import 'motion.dart';
 
-/// One syllabus unit: gradient number badge, title, page chip, arrow.
+/// One syllabus unit: its own icon badge, title, page chip, arrow.
 class UnitCard extends StatelessWidget {
   const UnitCard({super.key, required this.unit, this.onTap});
 
@@ -26,15 +27,11 @@ class UnitCard extends StatelessWidget {
           onTap: onTap,
           child: Row(
             children: <Widget>[
-              GradientCircle(
-                size: 46,
-                child: Text(
-                  '${unit.unitNumber}',
-                  style: text.titleMedium.weight(
-                    FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
+              IconBadge(
+                key: ValueKey<String>('unit-icon-${unit.unitNumber}'),
+                icon: unitIcon(unit.unitNumber),
+                size: 48,
+                filled: true,
               ),
               const SizedBox(width: 14),
               Expanded(
